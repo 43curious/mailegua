@@ -1463,9 +1463,9 @@
         hair = "#171d32",
         cotton = "#f6f7ff",
         fold = "#bac8e3";
-      function head(x, blink, happy) {
+      function head(x, y, blink, happy) {
         ctx.save();
-        ctx.translate(x, 83);
+        ctx.translate(x, y);
         disk(0, 0, 14, ink);
         box(-13, -6, 28, 18, shade);
         rect(-9, 9, 21, 5, ink);
@@ -1568,7 +1568,7 @@
           box(x - 14, y - 6, 13, 11, fold);
           rect(x - 13, y - 5, 11, 4, cotton);
         }
-        head(base, pose % 25 === 24, happy);
+        head(x, y - 18, pose % 25 === 24, happy);
         if (wave) arm(x - 7, y + 1, x + wave[0], y + wave[1]);
         else arm(x - 7, y + 1, x - 9 + (walk?.swing ?? 0), y + 10);
       }
