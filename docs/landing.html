@@ -1463,7 +1463,7 @@
         hair = "#171d32",
         cotton = "#f6f7ff",
         fold = "#bac8e3";
-      function head(x, y, blink) {
+      function head(x, y, side, blink, happy) {
         ctx.save();
         ctx.translate(x, y);
         disk(0, 0, 14, ink);
@@ -1478,17 +1478,38 @@
         box(-15, 0, 7, 8, shade);
         rect(-14, 1, 5, 4, skin);
         rect(-12, 3, 2, 2, shade);
-        for (let i of [-5, 6]) {
+        if (side) {
+          rect(-13, -7, 12, 14, hair);
+          rect(-11, 6, 6, 4, hair);
+          rect(-2, -6, 4, 8, hair);
+          rect(-10, -5, 2, 8, navy);
+          rect(-7, -4, 2, 5, navy);
+          box(-6, 0, 7, 8, shade);
+          rect(-5, 1, 5, 4, skin);
+          rect(-3, 3, 2, 2, shade);
+          box(12, 2, 5, 5, shade);
+          rect(11, 1, 3, 6, skin);
+          rect(13, 3, 3, 2, skin);
+          rect(8, 8, 6, 2, "#663535");
+          rect(7, 7, 2, 2, "#663535");
+        } else {
+          rect(4, 4, 2, 2, shade);
+          rect(-2, 7, 10, 3, "#663535");
+          rect(0, 10, 6, 1, "#663535");
+          rect(-1, 7, 8, 2, snow);
+        }
+        for (const i of side ? [6] : [-5, 6]) {
           rect(i, -2, 6, 2, hair);
           rect(i + 1, -3, 4, 1, hair);
-          rect(i + 1, blink ? 3 : 1, 3, blink ? 1 : 4, hair);
-          if (!blink) rect(i + 2, 1, 1, 1, snow);
+          if (happy) {
+            rect(i, 2, 5, 1, hair);
+            rect(i + 1, 1, 3, 1, hair);
+          } else {
+            rect(i + 1, blink ? 3 : 1, 3, blink ? 1 : 4, hair);
+            if (!blink) rect(i + 2, 1, 1, 1, snow);
+          }
           rect(i - 1, 5, 3, 1, "#ed9167");
         }
-        rect(4, 4, 2, 2, shade);
-        rect(-2, 7, 10, 3, "#663535");
-        rect(0, 10, 6, 1, "#663535");
-        rect(-1, 7, 8, 2, snow);
         rect(-13, -10, 5, 11, hair);
         rect(-11, -1, 3, 4, hair);
         for (const [u, v, r] of [
@@ -1517,15 +1538,14 @@
         rect(-13, -5, 2, 4, navy);
         ctx.restore();
       }
-      function leg(x, y, step) {
-        const foot = x + step,
-          bottom = 134 - round(Math.max(0, 4 - Math.abs(step)) * (step < 0 ? 1 : 0));
+      function leg(x, y, foot, lift, far) {
+        const bottom = 134 - lift;
         line(x - 4, y, foot - 4, bottom - 7, ink, 8);
-        line(x - 3, y, foot - 3, bottom - 7, navy, 5);
+        line(x - 3, y, foot - 3, bottom - 7, far ? "#29334b" : navy, 5);
         rect(foot - 4, bottom - 5, 10, 5, ink);
         rect(foot - 3, bottom - 7, 6, 5, ink);
         rect(foot - 3, bottom - 4, 6, 2, teal);
-        rect(foot - 3, bottom - 2, 9, 1, snow);
+        rect(foot - 3, bottom - 2, 9, 1, far ? silver : snow);
       }
       function arm(x, y, u, v) {
         line(x - 4, y - 4, u - 4, v - 4, ink, 9);
@@ -1535,12 +1555,17 @@
         disk(u, v, 3, shade);
         rect(u - 2, v - 2, 5, 4, skin);
       }
-      function person(x, step, bob, hand, blink) {
-        const y = 101 + bob;
-        leg(x + 5, y + 11, step);
-        leg(x - 4, y + 11, -step);
-        if (hand) arm(x + 7, y, hand.x, hand.y);
-        else arm(x + 6, y, x + 16, 102);
+      function person(base, action) {
+        const { walk, lean = 0, bob = 0, hand = [16, 102], side, happy, wave } = action;
+        const x = base + lean, y = 101 + bob;
+        if (walk) {
+          leg(base + 2, y + 10, base + walk.far, walk.farLift, true);
+          leg(base - 2, y + 10, base + walk.near, walk.nearLift, false);
+        } else {
+          leg(base + 5, y + 11, base + 6, 0, true);
+          leg(base - 4, y + 11, base - 5, 0, false);
+        }
+        arm(x + 7, y, base + hand[0], hand[1]);
         box(x - 11, y - 6, 23, 22, fold);
         rect(x - 9, y - 4, 19, 16, cotton);
         rect(x - 12, y - 5, 4, 7, ink);
@@ -1555,8 +1580,13 @@
         }
         rect(x - 4, y + 8, 12, 1, fold);
         rect(x - 6, y + 10, 2, 3, fold);
-        head(x, y - 18, blink);
-        arm(x - 7, y + 1, x - 9 - step * 0.55, 111 + bob);
+        if (side) {
+          box(x - 14, y - 6, 13, 11, fold);
+          rect(x - 13, y - 5, 11, 4, cotton);
+        }
+        head(x + (side ? 1 : 0), y - 18, side, pose % 25 === 24, happy);
+        if (wave) arm(x - 7, y + 1, x + wave[0], y + wave[1]);
+        else arm(x - 7, y + 1, x - 9 + (walk?.swing ?? 0), y + 10);
       }
       function cart(x, count, spin, shift) {
         for (let i of [x + 8, x + 48]) {
@@ -1584,19 +1614,85 @@
       const gear = [camera, (x, y) => lens(x, y, 19, true), phones];
       const stops = [-90, 0, 94];
       const fps = 8;
-      const stride = [0, 7, 0, -7];
+      // The planted foot moves back by the same distance the cart rolls forward.
+      const stride = [
+        { near: 6, nearLift: 0, far: -6, farLift: 0, swing: -5, bob: 0 },
+        { near: 0, nearLift: 0, far: -7, farLift: 4, swing: 0, bob: -2 },
+        { near: -6, nearLift: 0, far: 6, farLift: 0, swing: 7, bob: 0 },
+        { near: -7, nearLift: 4, far: 0, farLift: 0, swing: 0, bob: -2 },
+      ];
+      // Each pickup frame specifies the hand position, forward lean and vertical offset.
+      const reach = [
+        [[16, 102], 0, 1],
+        [[16, 102], 0, -1],
+        [[19, 93], 2, 2],
+        [[22, 79], 3, -2],
+        [[22, 79], 3, -2],
+        [[23, 75], 1, -1],
+        [[23, 72], 0, -2],
+        [[23, 72], 0, -2],
+        [[23, 72], 0, -2],
+        [[24, 75], 1, 0],
+        [[26, 85], 3, 1],
+        [[29, 98], 5, 2],
+        [[29, 104], 5, 3],
+        [[23, 104], 3, 1],
+        [[16, 102], 1, -1],
+        [[16, 102], 0, 0],
+      ];
+      const route = [
+        { from: -152, to: stops[0] - 22, start: 4, arrive: 12 },
+        { from: stops[0] - 22, to: stops[1] - 22, start: 28, arrive: 44 },
+        { from: stops[1] - 22, to: stops[2] - 22, start: 60, arrive: 76 },
+        { from: stops[2] - 22, to: 130, start: 92, arrive: 104 },
+      ];
       const motion = matchMedia("(prefers-reduced-motion: reduce)");
       const pause = document.querySelector("#pause"),
         sound = document.querySelector("#sound");
       let playing = !motion.matches,
-        pose = playing ? 3 : 68,
+        pose = playing ? 2 : 52,
         lastFrame = 0,
         frame,
         audio,
         audible = false;
       const clamp = (n) => Math.min(1, Math.max(0, n));
-      function mix(a, b, t) {
-        return round(a + (b - a) * t);
+      function actionAt(frame) {
+        const index = route.findLastIndex((stop) => frame >= stop.start);
+        if (index < 0) return { x: route[0].from, count: 0, bob: frame < 3 ? 0 : 1 };
+        const { from, to, start, arrive } = route[index];
+        const beat = frame - arrive;
+        if (beat < 0) {
+          const walk = stride[(frame - start) % stride.length];
+          const x = from + round(((to - from) * (frame - start)) / (arrive - start));
+          return { x, count: index, walk, bob: walk.bob, side: true, lean: 1 };
+        }
+        if (index === gear.length) {
+          return {
+            x: to, count: index, happy: beat >= 3 && beat < 10,
+            wave: beat >= 2 && beat < 12 ? [[-16, -14], [-19, -11], [-23, -7], [-19, -11]][beat % 4] : null,
+            bob: beat % 6 < 3 ? 0 : -1,
+          };
+        }
+        const [hand, lean, bob] = reach[beat];
+        const holding = beat >= 4 && beat < 12;
+        return {
+          x: to, hand, lean, bob,
+          count: index + (beat >= 12 ? 1 : 0),
+          side: beat < 5 || (beat >= 9 && beat < 14),
+          notice: beat < 3,
+          happy: beat >= 6 && beat <= 8,
+          item: holding ? { x: to + hand[0] + Math.max(0, beat - 8), y: hand[1] - 2 } : null,
+          shift: holding ? Math.min(16, (beat - 4) * 4) : 0,
+          check: beat - 12,
+        };
+      }
+      function notice(x) {
+        box(x - 7, 39, 15, 19, snow);
+        rect(x - 3, 57, 7, 3, ink);
+        rect(x - 1, 60, 3, 2, ink);
+        rect(x - 2, 57, 5, 2, snow);
+        rect(x - 1, 42, 3, 8, red);
+        rect(x - 1, 52, 3, 3, red);
       }
       function chime(n) {
         if (!audible) return;
@@ -1617,48 +1713,8 @@
       let previousCount = 0;
       function draw() {
         const t = pose / fps;
-        let x = -152,
-          count = 0,
-          hand = null,
-          held = null,
-          pop = 0,
-          shift = 0,
-          walking = false;
-        for (let i = 0; i < 3; i++) {
-          const start = i * 4,
-            dest = stops[i] - 22;
-          if (t < start + 2.2) {
-            x = mix(x, dest, (t - start) / 2.2);
-            walking = true;
-            break;
-          }
-          x = dest;
-          const p = t - start - 2.2,
-            slot = x + 34;
-          if (p < 1.8) {
-            if (p < 0.44) hand = { x: mix(x + 16, x + 22, p / 0.44), y: mix(102, 77, p / 0.44) };
-            else if (p < 1.26) {
-              const f = (p - 0.44) / 0.82;
-              shift = round(clamp(f * 2) * 16);
-              held = {
-                x: mix(x + 22, slot, f * f),
-                y: mix(77, 109, f) - round(14 * Math.sin(Math.PI * f)),
-              };
-              hand = { x: Math.min(x + 30, held.x - 4), y: Math.min(104, held.y) };
-            } else {
-              const f = clamp((p - 1.26) / 0.44);
-              hand = { x: mix(x + 30, x + 16, f), y: mix(104, 102, f) };
-              count++;
-              pop = p - 1.26;
-            }
-            break;
-          }
-          count++;
-        }
-        if (t >= 12) {
-          x = mix(x, 130, clamp((t - 12) / 2.25));
-          walking = t < 14.25;
-        }
+        const action = actionAt(pose);
+        const { x, count, item, shift = 0 } = action;
         if (count > previousCount) chime(count);
         previousCount = count;
         const w = screen.width;
@@ -1671,20 +1727,28 @@
         ctx.drawImage(room, -360, 0);
         const opacity = clamp(Math.min((15 - t) / 0.4, t / 0.25));
         for (let i = 0; i < 3; i++) {
-          ctx.globalAlpha = i < count + (held ? 1 : 0) ? 1 - opacity : 1;
+          ctx.globalAlpha = i < count + (item ? 1 : 0) ? 1 - opacity : 1;
           gear[i](stops[i], 77);
         }
         ctx.globalAlpha = opacity;
         rect(x - 14, 132, 90, 3, "#713e3866");
         rect(x - 9, 135, 75, 1, "#713e3840");
-        const step = walking ? stride[pose % stride.length] : 0;
-        const bob = walking ? round(Math.abs(step) * -0.32) : round(Math.sin(t * 4) * 0.7);
-        person(x, step, bob, hand, pose % 25 === 24);
+        person(x, action);
         cart(x + 19, count, x * 0.25, shift);
-        if (held) gear[count](held.x, held.y);
-        if (pop > 0) {
-          let h = 89 - round(pop * 32),
-            u = x + 34;
+        if (item) {
+          if (action.happy) {
+            const radius = pose % 2 ? 14 : 12;
+            disk(item.x, item.y - 9, radius, gold);
+            disk(item.x, item.y - 9, radius - 2, "#fff5b4");
+          }
+          gear[count](item.x, item.y);
+          if (action.happy) {
+            sparkle(item.x - 11, item.y - 17, light);
+            sparkle(item.x + 12, item.y - 6, snow);
+          }
+        }
+        if (action.check >= 0) {
+          const h = [87, 80, 77, 78][action.check], u = x + 34;
           sparkle(u - 8, h + 2);
           sparkle(u + 8, h - 6, snow);
           line(u - 4, h, u - 1, h + 3, ink, 4);
@@ -1692,10 +1756,17 @@
           line(u - 3, h + 1, u, h + 4, "#68f3ae", 2);
           line(u, h + 4, u + 6, h - 2, "#68f3ae", 2);
         }
-        const marker = 52 + round(Math.sin(t * 4) * 2);
-        for (let i = 0; i < 7; i++) rect(x - 6 + i, marker + i, 13 - 2 * i, 1, ink);
-        for (let i = 0; i < 4; i++) rect(x - 4 + i, marker + 1 + i, 9 - 2 * i, 1, gold);
-        rect(x - 3, marker + 1, 6, 1, light);
+        if (action.notice) {
+          notice(x);
+        } else if (action.wave) {
+          sparkle(x - 23, 78, light);
+          sparkle(x + 19, 67, snow);
+        } else {
+          const marker = 52 + [0, 1, 2, 1, 0, -1, -2, -1][pose % 8];
+          for (let i = 0; i < 7; i++) rect(x - 6 + i, marker + i, 13 - 2 * i, 1, ink);
+          for (let i = 0; i < 4; i++) rect(x - 4 + i, marker + 1 + i, 9 - 2 * i, 1, gold);
+          rect(x - 3, marker + 1, 6, 1, light);
+        }
         if (pan > 0 && t > 14.6) {
           ctx.globalAlpha = 1 - opacity;
           ctx.setTransform(1, 0, 0, 1, round(w / 2 + 123 * pan), 0);
