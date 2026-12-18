@@ -1,0 +1,81 @@
+name: Release
+
+on:
+    push:
+        tags:
+            - 'v*'
+    workflow_dispatch:
+
+permissions:
+    contents: write
+
+jobs:
+    verify:
+        uses: ./.github/workflows/ci.yml
+
+    build:
+        name: Build release bundle (${{ matrix.goarch }})
+        needs: verify
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                goarch: [amd64, arm64]
+        steps:
+            - uses: actions/checkout@v4
+
+            - uses: actions/setup-go@v5
+              with:
+                  go-version-file: go.mod
+                  cache: true
+
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: npm
+
+            - name: Build frontend assets
+              run: |
+                  npm ci
+                  npm run build
+
+            - name: Build Go binary (linux/${{ matrix.goarch }})
+              env:
+                  CGO_ENABLED: '0'
+                  GOOS: linux
+                  GOARCH: ${{ matrix.goarch }}
+              run: go build -trimpath -ldflags="-s -w" -o dist/mailegua .
+
+            - name: Package release archive
+              run: |
+                  mkdir -p dist/bundle
+                  cp dist/mailegua dist/bundle/
+                  cp -r public dist/bundle/public
+                  tar -czf "mailegua-linux-${{ matrix.goarch }}.tar.gz" -C dist/bundle .
+
+            - name: Upload bundle artifact
+              uses: actions/upload-artifact@v4
+              with:
+                  name: mailegua-linux-${{ matrix.goarch }}
+                  path: mailegua-linux-${{ matrix.goarch }}.tar.gz
+
+    publish:
+        name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        needs: build
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/download-artifact@v4
+              with:
+                  path: artifacts
+                  merge-multiple: true
+
+            - name: Generate checksums
+              working-directory: artifacts
+              run: sha256sum *.tar.gz > SHA256SUMS.txt
+
+            - name: Create GitHub Release
+              uses: softprops/action-gh-release@v2
+              with:
+                  files: artifacts/*
+                  generate_release_notes: true

@@ -1,0 +1,1369 @@
+<!doctype html>
+<html lang="es">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Maileguak dataflow</title>
+        <meta
+            name="claude:search"
+            content="Documento técnico del flujo de datos de Maileguak, una aplicación de préstamo de material audiovisual y reserva de aulas. Muestra en un diagrama cómo la web, la API REST, el servidor MCP y la CLI pasan por un mismo catálogo de operaciones, el ciclo de vida de una reserva, las reglas de aprobación y asignación, y la referencia completa de operaciones con ejemplos de curl. Parecido a una hoja técnica o referencia de API."
+        />
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link
+            rel="stylesheet"
+            href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap"
+        />
+        <style>
+            :root {
+                color-scheme: light dark;
+                --bg: light-dark(#ffffff, #0a0d18);
+                --ink: light-dark(#0b0d14, #e6e9f5);
+                --muted: light-dark(#4a5068, #9aa3c0);
+                --zone: light-dark(#eef2ff, #121833);
+                --line: light-dark(#d5dcf5, #26305a);
+                --cobalt: #1240e0;
+                --accent: light-dark(#1240e0, #7d9bff);
+                --warn: light-dark(#a15c00, #ffb547);
+            }
+            :root[data-theme='light'] {
+                color-scheme: light;
+            }
+            :root[data-theme='dark'] {
+                color-scheme: dark;
+            }
+            * {
+                box-sizing: border-box;
+                min-width: 0;
+            }
+            body {
+                margin: 0;
+                background: var(--bg);
+                color: var(--ink);
+                font:
+                    16px/1.55 Inter,
+                    system-ui,
+                    sans-serif;
+                overflow-x: clip;
+            }
+            pre,
+            .scroll {
+                overflow-x: auto;
+            }
+            .scroll a {
+                flex: none;
+            }
+            code {
+                overflow-wrap: anywhere;
+                font:
+                    13.5px/1.5 ui-monospace,
+                    Menlo,
+                    monospace;
+            }
+            html {
+                scroll-padding-top: 72px;
+            }
+            h1,
+            h2,
+            h3 {
+                font-family: 'Space Grotesk', Inter, sans-serif;
+                font-weight: 600;
+                line-height: 1.1;
+                margin: 0;
+            }
+            h1 {
+                font-size: clamp(32px, 5vw, 48px);
+            }
+            h2 {
+                font-size: 26px;
+                margin-bottom: 12px;
+            }
+            h3 {
+                font-size: 18px;
+                margin-bottom: 6px;
+            }
+            p {
+                margin: 0 0 10px;
+                max-width: 70ch;
+            }
+            header {
+                background: var(--cobalt);
+                color: #fff;
+            }
+            header .in {
+                padding: 28px 20px 22px;
+            }
+            header p {
+                color: #dfe6ff;
+                margin-top: 8px;
+            }
+            .in {
+                max-width: 1240px;
+                margin: 0 auto;
+                padding: 0 20px;
+            }
+            nav.scroll {
+                display: flex;
+                gap: 4px;
+                padding: 8px 20px;
+                border-bottom: 1px solid var(--line);
+                background: var(--bg);
+                white-space: nowrap;
+            }
+            nav a {
+                color: var(--accent);
+                text-decoration: none;
+                padding: 8px 10px;
+                border-radius: 6px;
+                font-weight: 500;
+                font-size: 14px;
+            }
+            nav a:hover,
+            nav a:focus-visible {
+                background: var(--zone);
+            }
+            @media (min-width: 900px) {
+                nav.scroll {
+                    position: sticky;
+                    top: 0;
+                    z-index: 2;
+                }
+            }
+            section {
+                padding: 36px 0;
+                border-bottom: 1px solid var(--line);
+            }
+            .zone {
+                background: var(--zone);
+            }
+            .grid {
+                display: grid;
+                gap: 16px;
+                grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+            }
+            .panel {
+                border: 1px solid var(--line);
+                border-radius: 8px;
+                padding: 16px;
+                background: var(--bg);
+            }
+            figure {
+                margin: 0;
+            }
+            figcaption {
+                color: var(--muted);
+                font-size: 14px;
+                margin-top: 8px;
+                max-width: 80ch;
+            }
+            svg {
+                max-width: 100%;
+                height: auto;
+                display: block;
+            }
+            svg text {
+                font:
+                    12px Inter,
+                    sans-serif;
+                fill: currentColor;
+            }
+            svg .t {
+                font:
+                    600 13px 'Space Grotesk',
+                    sans-serif;
+            }
+            .k {
+                color: var(--accent);
+                font-weight: 600;
+            }
+            ul {
+                margin: 0;
+                padding-left: 20px;
+            }
+            li {
+                margin: 4px 0;
+            }
+            table {
+                border-collapse: collapse;
+                width: 100%;
+                font-size: 14px;
+            }
+            th,
+            td {
+                text-align: left;
+                padding: 8px 10px;
+                border-bottom: 1px solid var(--line);
+                vertical-align: top;
+            }
+            th {
+                font-weight: 600;
+                color: var(--muted);
+                font-size: 13px;
+            }
+            .pill {
+                display: inline-block;
+                padding: 1px 8px;
+                border-radius: 999px;
+                font-size: 12px;
+                font-weight: 600;
+                background: var(--zone);
+                color: var(--accent);
+                border: 1px solid var(--line);
+            }
+            .m-POST {
+                color: var(--warn);
+            }
+            pre {
+                background: #0b0d14;
+                color: #e6e9f5;
+                border-radius: 8px;
+                padding: 14px;
+                margin: 8px 0 0;
+            }
+            .copy {
+                float: right;
+                margin: -4px 0 6px 8px;
+                font: 500 13px Inter;
+                border: 1px solid var(--line);
+                background: var(--bg);
+                color: var(--ink);
+                border-radius: 6px;
+                padding: 8px 12px;
+                min-height: 36px;
+                cursor: pointer;
+            }
+            .copy:focus-visible,
+            a:focus-visible {
+                outline: 2px solid var(--accent);
+                outline-offset: 2px;
+            }
+            input {
+                font: 16px Inter;
+                padding: 10px 12px;
+                border: 1px solid var(--line);
+                border-radius: 6px;
+                background: var(--bg);
+                color: var(--ink);
+                width: min(100%, 360px);
+            }
+            .small {
+                font-size: 13px;
+                color: var(--muted);
+            }
+            @media (max-width: 600px) {
+                table {
+                    font-size: 13px;
+                }
+                .stack thead {
+                    display: none;
+                }
+                .stack tr {
+                    display: grid;
+                    padding-block: 10px;
+                }
+                .stack td {
+                    display: flow-root;
+                    border: 0;
+                    padding: 3px 0;
+                    padding-inline-start: 8em;
+                    text-align: start;
+                }
+                .stack td::before {
+                    content: attr(data-l);
+                    float: inline-start;
+                    width: 7.5em;
+                    margin-inline-start: -8em;
+                    white-space: normal;
+                    color: var(--muted);
+                }
+                .stack td:empty {
+                    display: none;
+                }
+            }
+        </style>
+        <script>
+            new MutationObserver(() => {
+                for (const c of document.querySelectorAll('.stack td:not([data-l])')) {
+                    let i = 0,
+                        p = c;
+                    while ((p = p.previousElementSibling)) i += p.colSpan;
+                    c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || '';
+                }
+            }).observe(document, { childList: true, subtree: true });
+        </script>
+    </head>
+    <body>
+        <header>
+            <div class="in">
+                <h1>Maileguak: un catálogo, cuatro puertas</h1>
+                <p>
+                    La web, la API REST, el servidor MCP y la CLI llaman a las mismas 20 operaciones. Lo que puede hacer
+                    un agente se puede hacer igual con <code style="color: #fff">curl</code> o desde la terminal, sin
+                    depender de él.
+                </p>
+            </div>
+        </header>
+        <nav class="scroll" aria-label="Secciones">
+            <a href="#flujo">Flujo</a><a href="#ciclo">Ciclo de una reserva</a><a href="#reglas">Reglas</a
+            ><a href="#anatomia">Anatomía</a><a href="#mostrador">Mostrador</a><a href="#avisos">Notificaciones</a
+            ><a href="#cli">CLI y agentes</a><a href="#operaciones">Operaciones</a>
+        </nav>
+
+        <section id="flujo">
+            <div class="in">
+                <figure>
+                    <svg
+                        role="img"
+                        aria-label="Cuatro interfaces (web, API REST, MCP y CLI) convergen en el catálogo de operaciones, que llama a las acciones de dominio; estas escriben en la base de datos y generan notificaciones en la app y por correo."
+                        viewBox="0 0 1200 430"
+                    >
+                        <defs>
+                            <marker
+                                id="ar"
+                                viewBox="0 0 10 10"
+                                refX="9"
+                                refY="5"
+                                markerWidth="7"
+                                markerHeight="7"
+                                orient="auto-start-reverse"
+                            >
+                                <path d="M0 0L10 5L0 10z" fill="currentColor" />
+                            </marker>
+                        </defs>
+                        <g fill="none" stroke="currentColor" stroke-width="1.3">
+                            <rect x="10" y="20" width="180" height="70" rx="8" />
+                            <rect x="10" y="120" width="180" height="70" rx="8" />
+                            <rect x="10" y="220" width="180" height="70" rx="8" />
+                            <rect x="10" y="320" width="180" height="70" rx="8" />
+                            <rect x="260" y="20" width="200" height="70" rx="8" />
+                            <rect x="260" y="120" width="200" height="70" rx="8" />
+                            <rect x="260" y="220" width="200" height="70" rx="8" />
+                            <rect x="260" y="320" width="200" height="70" rx="8" />
+                            <rect
+                                x="540"
+                                y="120"
+                                width="190"
+                                height="170"
+                                rx="8"
+                                stroke="var(--cobalt)"
+                                stroke-width="2.5"
+                            />
+                            <rect x="800" y="40" width="190" height="290" rx="8" />
+                            <rect x="1050" y="40" width="140" height="120" rx="8" />
+                            <rect x="1050" y="210" width="140" height="120" rx="8" />
+                        </g>
+                        <g class="t" text-anchor="middle">
+                            <text x="100" y="50">Ikaslea · Irakaslea</text>
+                            <text x="100" y="150">Langilea · Admin</text>
+                            <text x="100" y="250">Agente IA</text>
+                            <text x="100" y="350">Script · terminal</text>
+                            <text x="360" y="50">Web (Inertia + React)</text>
+                            <text x="360" y="150">API REST /api/*</text>
+                            <text x="360" y="250">MCP /api/mcp</text>
+                            <text x="360" y="350">CLI ops:call</text>
+                            <text x="635" y="160" fill="var(--cobalt)" style="fill: var(--accent)">Catálogo de</text>
+                            <text x="635" y="178" style="fill: var(--accent)">operaciones</text>
+                            <text x="895" y="70">Acciones de dominio</text>
+                            <text x="1120" y="70">Base de datos</text>
+                            <text x="1120" y="240">Avisos</text>
+                        </g>
+                        <g text-anchor="middle">
+                            <text x="100" y="70">pestañas Material / Aulas</text>
+                            <text x="100" y="170">mostrador, inventario</text>
+                            <text x="100" y="270">Claude u otro cliente MCP</text>
+                            <text x="100" y="370">cron, importaciones</text>
+                            <text x="360" y="70">sesión + cookie</text>
+                            <text x="360" y="170">Bearer token, JSON</text>
+                            <text x="360" y="270">JSON-RPC, tools/*</text>
+                            <text x="360" y="370">--as=email, en proceso</text>
+                            <text x="635" y="205">validación</text>
+                            <text x="635" y="223">roles y permisos</text>
+                            <text x="635" y="241">oculta nº de serie</text>
+                            <text x="635" y="259">a no administradores</text>
+                            <text x="895" y="100">ReserveMaterial</text>
+                            <text x="895" y="125">ReserveSpace</text>
+                            <text x="895" y="150">Review · Cancel</text>
+                            <text x="895" y="175">CheckOut · SwapItem</text>
+                            <text x="895" y="200">ReturnItem · ReturnAll</text>
+                            <text x="895" y="225">Availability · Lookup</text>
+                            <text x="895" y="250">ImportInventory</text>
+                            <text x="895" y="275">Stats · SendReminders</text>
+                            <text x="1120" y="95">reservations</text>
+                            <text x="1120" y="113">reservation_items</text>
+                            <text x="1120" y="131">products · items</text>
+                            <text x="1120" y="149">spaces · users</text>
+                            <text x="1120" y="265">notifications</text>
+                            <text x="1120" y="283">correo (cola)</text>
+                            <text x="1120" y="301">eu + es</text>
+                        </g>
+                        <g stroke="currentColor" stroke-width="1.3" marker-end="url(#ar)">
+                            <line x1="190" y1="55" x2="258" y2="55" />
+                            <line x1="190" y1="155" x2="258" y2="155" />
+                            <line x1="190" y1="255" x2="258" y2="255" />
+                            <line x1="190" y1="355" x2="258" y2="355" />
+                            <line x1="460" y1="155" x2="538" y2="175" />
+                            <line x1="460" y1="255" x2="538" y2="235" />
+                            <line x1="460" y1="355" x2="538" y2="275" />
+                            <line x1="730" y1="205" x2="798" y2="205" />
+                            <line x1="990" y1="120" x2="1048" y2="110" />
+                            <line x1="990" y1="250" x2="1048" y2="265" />
+                        </g>
+                        <g stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 4" marker-end="url(#ar)">
+                            <path d="M460 55 H500 V400 H895 V332" fill="none" />
+                        </g>
+                        <g text-anchor="middle">
+                            <text x="700" y="395">la web llama a las acciones directamente</text>
+                            <text x="764" y="198">llama</text>
+                            <text x="1020" y="100">escribe</text>
+                            <text x="1020" y="245">avisa</text>
+                        </g>
+                    </svg>
+                    <figcaption>
+                        La web usa las acciones de dominio desde sus handlers; la API, MCP y la CLI pasan por el
+                        catálogo de operaciones, que aplica los mismos roles y la misma validación. Toda la lógica vive
+                        en las acciones, nunca en la interfaz.
+                    </figcaption>
+                </figure>
+            </div>
+        </section>
+
+        <section id="ciclo" class="zone">
+            <div class="in">
+                <h2>Ciclo de vida de una reserva</h2>
+                <figure>
+                    <svg
+                        role="img"
+                        aria-label="Una reserva nueva queda pendiente o aprobada; la pendiente se aprueba o se rechaza; la aprobada se entrega y después se devuelve; pendiente o aprobada pueden cancelarse."
+                        viewBox="0 0 1200 260"
+                    >
+                        <defs>
+                            <marker
+                                id="ar2"
+                                viewBox="0 0 10 10"
+                                refX="9"
+                                refY="5"
+                                markerWidth="7"
+                                markerHeight="7"
+                                orient="auto"
+                            >
+                                <path d="M0 0L10 5L0 10z" fill="currentColor" />
+                            </marker>
+                        </defs>
+                        <g fill="none" stroke="currentColor" stroke-width="1.3">
+                            <rect x="10" y="100" width="140" height="56" rx="28" />
+                            <rect x="230" y="30" width="160" height="56" rx="8" stroke="var(--warn)" stroke-width="2" />
+                            <rect x="230" y="170" width="160" height="56" rx="8" />
+                            <rect
+                                x="480"
+                                y="100"
+                                width="160"
+                                height="56"
+                                rx="8"
+                                stroke="var(--cobalt)"
+                                stroke-width="2"
+                            />
+                            <rect x="730" y="100" width="170" height="56" rx="8" />
+                            <rect x="990" y="100" width="190" height="56" rx="8" />
+                            <rect x="480" y="200" width="160" height="50" rx="8" stroke-dasharray="4 4" />
+                            <rect x="480" y="10" width="160" height="50" rx="8" stroke-dasharray="4 4" />
+                            <rect x="730" y="190" width="170" height="56" rx="8" stroke="#d33" stroke-dasharray="4 4" />
+                        </g>
+                        <g class="t" text-anchor="middle">
+                            <text x="80" y="133">nueva</text>
+                            <text x="310" y="63">pending</text>
+                            <text x="310" y="203">rejected</text>
+                            <text x="560" y="133">approved</text>
+                            <text x="815" y="133">checked_out</text>
+                            <text x="1085" y="133">returned</text>
+                            <text x="560" y="230">cancelled</text>
+                            <text x="560" y="40">cancelled</text>
+                            <text x="815" y="223">overdue (derivado)</text>
+                        </g>
+                        <g stroke="currentColor" stroke-width="1.3" marker-end="url(#ar2)" fill="none">
+                            <line x1="150" y1="118" x2="228" y2="70" />
+                            <path d="M150 140 C300 150 380 135 478 130" />
+                            <line x1="310" y1="86" x2="310" y2="168" />
+                            <line x1="390" y1="70" x2="478" y2="115" />
+                            <line x1="640" y1="128" x2="728" y2="128" />
+                            <line x1="900" y1="128" x2="988" y2="128" />
+                            <line x1="560" y1="156" x2="560" y2="198" />
+                            <line x1="390" y1="50" x2="478" y2="38" />
+                            <line x1="815" y1="156" x2="815" y2="188" />
+                        </g>
+                        <g text-anchor="middle">
+                            <text x="190" y="80">&gt;72 h o requiere</text>
+                            <text x="190" y="94">autorización</text>
+                            <text x="200" y="160">si no</text>
+                            <text x="285" y="130">admin rechaza</text>
+                            <text x="445" y="112">admin aprueba</text>
+                            <text x="684" y="120">mostrador entrega</text>
+                            <text x="944" y="120">todo devuelto</text>
+                            <text x="610" y="182">cancela</text>
+                            <text x="430" y="36">cancela</text>
+                            <text x="890" y="178">pasada la entrega</text>
+                        </g>
+                    </svg>
+                    <figcaption>
+                        pending, approved y checked_out bloquean las unidades o el espacio. Un préstamo atrasado sigue
+                        bloqueando su unidad hasta que vuelve. Las reservas de espacios no pasan por el mostrador: se
+                        quedan en approved.
+                    </figcaption>
+                </figure>
+            </div>
+        </section>
+
+        <section id="reglas">
+            <div class="in">
+                <h2>Reglas que aplica el servidor</h2>
+                <div class="grid">
+                    <div class="panel">
+                        <h3>Aprobación</h3>
+                        <ul>
+                            <li>Duración <span class="k">&gt; 72 h</span> → pending.</li>
+                            <li>Espacio con «requiere aprobación» (Plató, Irrati estudioa) → pending.</li>
+                            <li>Producto marcado «requiere aprobación siempre» → pending.</li>
+                            <li>Reservas hechas por un admin → approved.</li>
+                            <li>
+                                Solo los admin revisan, desde la pestaña «Pendientes de aprobar» de la lista de
+                                reservas; cada decisión avisa al autor.
+                            </li>
+                            <li>
+                                El personal (admin, langilea, bekaduna) puede reservar para otra persona
+                                (<code>user_id</code>) o para un grupo (<code>member_ids</code>): una sola reserva con
+                                responsable que ve todo el grupo.
+                            </li>
+                            <li>
+                                Un admin edita o reasigna una reserva vigente (<code>reservations.update</code>):
+                                persona, grupo, fechas, módulo, unidades o espacio, con comprobación de choques.
+                            </li>
+                        </ul>
+                    </div>
+                    <div class="panel">
+                        <h3>Módulos</h3>
+                        <ul>
+                            <li>Lista cerrada que mantiene el admin (Administración → Módulos).</li>
+                            <li>
+                                Al reservar se elige del desplegable (opcional); por API, <code>module_id</code> de
+                                <code>modules.list</code>.
+                            </li>
+                            <li>
+                                El admin asigna o quita el módulo a muchas reservas a la vez: casillas en la lista de
+                                reservas, o <code>reservations.assign_module</code>.
+                            </li>
+                        </ul>
+                    </div>
+                    <div class="panel">
+                        <h3>Asignación de unidades</h3>
+                        <ul>
+                            <li>
+                                En la web se llena una cesta con <b>unidades concretas</b>, viendo quién tiene cada una
+                                y cuándo; en un segundo paso se revisa y se añaden módulo, notas y personas.
+                            </li>
+                            <li>
+                                Por API se puede pedir solo <b>producto + cantidad</b>; el servidor asigna las unidades
+                                libres <span class="k">más nuevas</span>. <code>item_ids</code> fija unidades.
+                            </li>
+                            <li>Unidades en mantenimiento o retiradas nunca se asignan.</li>
+                            <li>
+                                El mostrador puede cambiar una unidad por otra del mismo producto antes de la entrega.
+                            </li>
+                        </ul>
+                    </div>
+                    <div class="panel">
+                        <h3>Ventanas de tiempo</h3>
+                        <ul>
+                            <li>Todas las fechas en RFC 3339 con zona; se guardan en UTC.</li>
+                            <li>No se reserva en el pasado (margen de 15 min).</li>
+                            <li>Máximo 21 días por reserva.</li>
+                            <li>
+                                Dos reservas chocan si <code>inicio₁ &lt; fin₂</code> y <code>fin₁ &gt; inicio₂</code>.
+                            </li>
+                        </ul>
+                    </div>
+                    <div class="panel">
+                        <h3>Roles</h3>
+                        <ul>
+                            <li><b>ikaslea</b>: reserva y ve lo suyo.</li>
+                            <li><b>irakaslea</b>: lo mismo + estadísticas.</li>
+                            <li><b>langilea</b>: mostrador, inventario, todas las reservas.</li>
+                            <li>
+                                <b>bekaduna</b>: lista de tareas del día (preparar, entregar, recibir) y mostrador; sin
+                                inventario.
+                            </li>
+                            <li>
+                                <b>admin</b>: todo, aprobaciones, usuarios, espacios y nº de serie / fecha de compra.
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="anatomia" class="zone">
+            <div class="in">
+                <h2>Anatomía</h2>
+                <div class="grid">
+                    <div>
+                        <h3>Erreserba (reservation)</h3>
+                        <pre><code>{
+  "code": "8cb7ax",            // ID corto, va en el código de barras
+  "kind": "material",          // material | space
+  "user": { "name": "Mikel Galdos Bustero" },   // Egilea
+  "starts_at": "2026-12-15T13:30:00Z",          // Hasiera data
+  "ends_at":   "2026-12-16T16:15:00Z",          // Entregatze data
+  "status": "approved",
+  "module": { "id": 4, "code": "IKO 4.5" },    // Modulua: lista cerrada
+  "items": [
+    { "item": { "code": "MKP107", "number": 7, "product": { "name": "Kamara prof. 1" } } },
+    { "item": { "code": "MMS06",  "number": 6, "product": { "name": "Mikrofono solapa" } } },
+    { "item": { "code": "MTD04",  "number": 4, "product": { "name": "Tripode domestiko" } } }
+  ]
+}</code></pre>
+                    </div>
+                    <div>
+                        <h3>Materiala (item)</h3>
+                        <pre><code>{
+  "code": "MKP102",            // etiqueta Code 128
+  "number": 2,                 // → «Kamara prof. 1 02»
+  "product": { "name": "Kamara prof. 1", "category": "Kamerak" },
+  "components": ["Tapa", "Bateria", "Motxila"],
+  "status": "available",       // available | maintenance | retired
+  "purchased_on": "2022-05-12",   // solo administradores
+  "serial_number": "230923109"    // solo administradores
+}</code></pre>
+                        <p class="small" style="margin-top: 10px">
+                            Para cualquier otro perfil, <code>purchased_on</code> y <code>serial_number</code> llegan
+                            como <code>null</code> en la web, la API y MCP.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="mostrador">
+            <div class="in">
+                <h2>Mostrador con pistola de códigos de barras</h2>
+                <p>
+                    Un único campo recibe todo lo que lee la pistola (Code 128, termina con Enter). Los códigos de
+                    reserva van en minúsculas y las etiquetas de unidad en mayúsculas, así el campo sabe qué ha leído.
+                </p>
+                <div class="grid">
+                    <div class="panel">
+                        <h3>1 · Recogida</h3>
+                        <p>
+                            Lee el código de la reserva (pantalla o correo del alumno). Lee cada unidad para marcarla ✓.
+                            Si entregas otra unidad del mismo producto, se cambia sola. Pulsa «Entregar material».
+                        </p>
+                    </div>
+                    <div class="panel">
+                        <h3>2 · Devolución</h3>
+                        <p>
+                            Lee el código de la reserva y después cada unidad que vuelve. Cuando vuelve la última, la
+                            reserva pasa a returned y el alumno recibe el aviso. «Devolver todo» cierra el préstamo de
+                            una vez.
+                        </p>
+                    </div>
+                    <div class="panel">
+                        <h3>3 · Consulta</h3>
+                        <p>
+                            Lee solo una etiqueta: muestra la unidad, su estado y la reserva que la tiene o la tendrá.
+                            Las etiquetas se imprimen desde Inventario → Imprimir etiquetas.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="avisos" class="zone">
+            <div class="in">
+                <h2>Notificaciones</h2>
+                <p>
+                    Cada aviso se guarda en la app (campana) y se envía por correo en euskera y castellano. El correo
+                    sale por la cola; en desarrollo se escribe en el log.
+                </p>
+                <div class="scroll">
+                    <table class="stack">
+                        <thead>
+                            <tr>
+                                <th>Evento</th>
+                                <th>Quién lo recibe</th>
+                                <th>Cuándo</th>
+                            </tr>
+                        </thead>
+                        <tbody id="events"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <section id="cli">
+            <div class="in">
+                <h2>CLI, API y agentes</h2>
+                <p>
+                    Cada usuario genera su token en <b>Perfil</b>. El mismo token sirve para la API REST y para MCP. La
+                    CLI no necesita token: corre en el servidor y actúa como el usuario de <code>--as</code>.
+                </p>
+                <div class="grid">
+                    <div>
+                        <h3>Terminal (en el servidor)</h3>
+                        <button class="copy" data-for="c1">Copiar</button>
+                        <pre><code id="c1">./app ops:list
+./app ops:call --as=ikaslea@example.com availability.material \
+  '{"from":"2026-12-17T08:00:00+01:00","to":"2026-12-17T20:00:00+01:00"}'
+./app ops:call --as=ikaslea@example.com reservations.create_material \
+  '{"starts_at":"2026-12-17T09:00:00+01:00","ends_at":"2026-12-18T17:15:00+01:00",
+    "module_id":4,"lines":[{"product_id":1,"quantity":1}]}'
+./app inventory:import inventario.csv
+./app reservations:remind</code></pre>
+                    </div>
+                    <div>
+                        <h3>HTTP</h3>
+                        <button class="copy" data-for="c2">Copiar</button>
+                        <pre><code id="c2">TOKEN=mlg_...
+curl -H "Authorization: Bearer $TOKEN" \
+  "https://maileguak.example/api/reservations?status=pending"
+curl -X POST -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"starts_at":"2026-12-17T09:00:00+01:00","ends_at":"2026-12-17T13:00:00+01:00",
+       "lines":[{"product_id":1,"quantity":2}]}' \
+  https://maileguak.example/api/reservations/material
+curl https://maileguak.example/api/operations   # catálogo</code></pre>
+                    </div>
+                    <div>
+                        <h3>MCP (Claude u otro cliente)</h3>
+                        <button class="copy" data-for="c3">Copiar</button>
+                        <pre><code id="c3">{
+  "mcpServers": {
+    "maileguak": {
+      "type": "http",
+      "url": "https://maileguak.example/api/mcp",
+      "headers": { "Authorization": "Bearer mlg_..." }
+    }
+  }
+}</code></pre>
+                        <p class="small" style="margin-top: 8px">
+                            Las herramientas se llaman como las operaciones con <code>_</code> en lugar de punto:
+                            <code>reservations_create_material</code>. Cada usuario solo ve las de su rol.
+                        </p>
+                    </div>
+                </div>
+                <p class="small" style="margin-top: 12px">
+                    Respuestas: <code>{"data": …}</code> con 200; errores de validación con 422 y
+                    <code>{"errors": {campo: [mensajes]}}</code>; 401 sin token, 403 sin permiso, 404 si la reserva no
+                    existe o no es tuya.
+                </p>
+            </div>
+        </section>
+
+        <section id="operaciones" class="zone">
+            <div class="in">
+                <h2>Las 20 operaciones</h2>
+                <p>Generado desde <code>./app ops:list --json</code>. Las rutas REST cuelgan de <code>/api</code>.</p>
+                <p>
+                    <label for="q" class="small">Filtrar</label><br /><input
+                        id="q"
+                        placeholder="reserva, desk, admin…"
+                        autocomplete="off"
+                    />
+                </p>
+                <div class="scroll">
+                    <table class="stack">
+                        <thead>
+                            <tr>
+                                <th>Operación</th>
+                                <th>REST</th>
+                                <th>Roles</th>
+                                <th>Qué hace</th>
+                                <th>Parámetros</th>
+                            </tr>
+                        </thead>
+                        <tbody id="ops"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <script>
+            {
+                const ops = [
+                    {
+                        name: 'me',
+                        method: 'GET',
+                        path: '/me',
+                        summary: 'Devuelve el usuario autenticado y su rol.',
+                        read_only: true,
+                        params: null,
+                    },
+                    {
+                        name: 'products.list',
+                        method: 'GET',
+                        path: '/products',
+                        summary: 'Lista el catálogo de material (tipos de producto) con el número de unidades.',
+                        read_only: true,
+                        params: [
+                            {
+                                name: 'category',
+                                type: 'string',
+                                description: 'Filtra por categoría',
+                            },
+                        ],
+                    },
+                    {
+                        name: 'availability.material',
+                        method: 'GET',
+                        path: '/availability/material',
+                        summary:
+                            'Para una ventana de tiempo, cuántas unidades de cada producto están libres y cuándo está ocupada cada unidad.',
+                        read_only: true,
+                        params: [
+                            {
+                                name: 'product_id',
+                                type: 'integer',
+                                description: 'Solo este producto',
+                            },
+                            {
+                                name: 'from',
+                                type: 'string',
+                                description: 'Inicio de la ventana, RFC 3339 (2026-12-15T14:30:00+01:00)',
+                                required: true,
+                            },
+                            {
+                                name: 'to',
+                                type: 'string',
+                                description: 'Final de la ventana, RFC 3339',
+                                required: true,
+                            },
+                        ],
+                    },
+                    {
+                        name: 'spaces.list',
+                        method: 'GET',
+                        path: '/spaces',
+                        summary: 'Lista las aulas, platós y espacios reservables, indicando si requieren aprobación.',
+                        read_only: true,
+                        params: null,
+                    },
+                    {
+                        name: 'modules.list',
+                        method: 'GET',
+                        path: '/modules',
+                        summary: 'Lista los módulos (p. ej. IKO 4.5) a los que se puede asignar una reserva.',
+                        read_only: true,
+                        params: null,
+                    },
+                    {
+                        name: 'reservations.update',
+                        method: 'PUT',
+                        path: '/reservations/{code}',
+                        summary:
+                            'Reasigna una reserva: persona responsable, grupo, fechas, módulo, notas y unidades (item_ids completos) o espacio, comprobando choques.',
+                        roles: ['admin'],
+                        read_only: false,
+                        params: [
+                            {
+                                name: 'code',
+                                type: 'string',
+                                description: 'Código de la reserva',
+                                required: true,
+                            },
+                            {
+                                name: 'user_id',
+                                type: 'integer',
+                                description: 'Persona responsable',
+                                required: true,
+                            },
+                            {
+                                name: 'member_ids',
+                                type: 'array',
+                                description: '',
+                                schema: {
+                                    description: 'Resto del grupo',
+                                    items: {
+                                        type: 'integer',
+                                    },
+                                    type: 'array',
+                                },
+                            },
+                            {
+                                name: 'starts_at',
+                                type: 'string',
+                                description: 'Inicio, RFC 3339',
+                                required: true,
+                            },
+                            {
+                                name: 'ends_at',
+                                type: 'string',
+                                description: 'Final, RFC 3339',
+                                required: true,
+                            },
+                            {
+                                name: 'module_id',
+                                type: 'integer',
+                                description: 'Módulo',
+                            },
+                            {
+                                name: 'notes',
+                                type: 'string',
+                                description: 'Notas',
+                            },
+                            {
+                                name: 'item_ids',
+                                type: 'array',
+                                description: '',
+                                schema: {
+                                    description: 'Material: todas las unidades que tendrá la reserva',
+                                    items: {
+                                        type: 'integer',
+                                    },
+                                    type: 'array',
+                                },
+                            },
+                            {
+                                name: 'space_id',
+                                type: 'integer',
+                                description: 'Espacio: nuevo espacio',
+                            },
+                        ],
+                    },
+                    {
+                        name: 'reservations.assign_module',
+                        method: 'POST',
+                        path: '/reservations/module',
+                        summary: 'Asigna varias reservas a un módulo de una vez (module_id vacío lo quita).',
+                        roles: ['admin'],
+                        read_only: false,
+                        params: [
+                            {
+                                name: 'codes',
+                                type: 'array',
+                                description: '',
+                                required: true,
+                                schema: {
+                                    description: 'Códigos de las reservas',
+                                    items: {
+                                        type: 'string',
+                                    },
+                                    type: 'array',
+                                },
+                            },
+                            {
+                                name: 'module_id',
+                                type: 'integer',
+                                description: 'Módulo de modules.list; vacío para quitarlo',
+                            },
+                        ],
+                    },
+                    {
+                        name: 'availability.spaces',
+                        method: 'GET',
+                        path: '/availability/spaces',
+                        summary: 'Para una ventana de tiempo, qué espacios están libres y sus reservas.',
+                        read_only: true,
+                        params: [
+                            {
+                                name: 'space_id',
+                                type: 'integer',
+                                description: 'Solo este espacio',
+                            },
+                            {
+                                name: 'from',
+                                type: 'string',
+                                description: 'Inicio de la ventana, RFC 3339 (2026-12-15T14:30:00+01:00)',
+                                required: true,
+                            },
+                            {
+                                name: 'to',
+                                type: 'string',
+                                description: 'Final de la ventana, RFC 3339',
+                                required: true,
+                            },
+                        ],
+                    },
+                    {
+                        name: 'reservations.list',
+                        method: 'GET',
+                        path: '/reservations',
+                        summary: 'Lista mis reservas. El personal puede pedir todas con all=true.',
+                        read_only: true,
+                        params: [
+                            {
+                                name: 'status',
+                                type: 'string',
+                                description: 'Filtra por estado',
+                                enum: [
+                                    'pending',
+                                    'approved',
+                                    'rejected',
+                                    'cancelled',
+                                    'checked_out',
+                                    'returned',
+                                    'overdue',
+                                ],
+                            },
+                            {
+                                name: 'kind',
+                                type: 'string',
+                                description: 'Filtra por tipo',
+                                enum: ['material', 'space'],
+                            },
+                            {
+                                name: 'all',
+                                type: 'boolean',
+                                description: 'Todas las reservas (solo admin y langilea)',
+                            },
+                        ],
+                    },
+                    {
+                        name: 'reservations.show',
+                        method: 'GET',
+                        path: '/reservations/{code}',
+                        summary: 'Detalle de una reserva por su código (p. ej. 8cb7ax).',
+                        read_only: true,
+                        params: [
+                            {
+                                name: 'code',
+                                type: 'string',
+                                description: 'Código de la reserva',
+                                required: true,
+                            },
+                        ],
+                    },
+                    {
+                        name: 'reservations.create_material',
+                        method: 'POST',
+                        path: '/reservations/material',
+                        summary:
+                            'Reserva material. Las unidades se asignan automáticamente (las más nuevas libres) salvo que se indiquen item_ids. Más de 72 h requiere aprobación.',
+                        read_only: false,
+                        params: [
+                            {
+                                name: 'starts_at',
+                                type: 'string',
+                                description: 'Hasiera data: recogida, RFC 3339',
+                                required: true,
+                            },
+                            {
+                                name: 'ends_at',
+                                type: 'string',
+                                description: 'Entregatze data: devolución, RFC 3339',
+                                required: true,
+                            },
+                            {
+                                name: 'lines',
+                                type: 'array',
+                                description: '',
+                                required: true,
+                                schema: {
+                                    description:
+                                        'Material a reservar. Cada línea pide una cantidad de un producto; item_ids elige unidades concretas (opcional).',
+                                    items: {
+                                        properties: {
+                                            item_ids: {
+                                                items: {
+                                                    type: 'integer',
+                                                },
+                                                type: 'array',
+                                            },
+                                            product_id: {
+                                                type: 'integer',
+                                            },
+                                            quantity: {
+                                                minimum: 1,
+                                                type: 'integer',
+                                            },
+                                        },
+                                        required: ['product_id'],
+                                        type: 'object',
+                                    },
+                                    type: 'array',
+                                },
+                            },
+                            {
+                                name: 'module_id',
+                                type: 'integer',
+                                description: 'Modulua: id de modules.list (p. ej. IKO 4.5)',
+                            },
+                            {
+                                name: 'notes',
+                                type: 'string',
+                                description: 'Notas para el personal',
+                            },
+                            {
+                                name: 'user_id',
+                                type: 'integer',
+                                description:
+                                    'Solo personal (admin, langilea, bekaduna): persona responsable si reserva para otra persona',
+                            },
+                            {
+                                name: 'member_ids',
+                                type: 'array',
+                                description: '',
+                                schema: {
+                                    description: 'Solo personal: otras personas del grupo que comparten la reserva',
+                                    items: {
+                                        type: 'integer',
+                                    },
+                                    type: 'array',
+                                },
+                            },
+                        ],
+                    },
+                    {
+                        name: 'reservations.create_space',
+                        method: 'POST',
+                        path: '/reservations/space',
+                        summary:
+                            'Reserva un aula o espacio. Si el espacio requiere autorización o dura más de 72 h, queda pendiente.',
+                        read_only: false,
+                        params: [
+                            {
+                                name: 'space_id',
+                                type: 'integer',
+                                description: 'Espacio',
+                                required: true,
+                            },
+                            {
+                                name: 'starts_at',
+                                type: 'string',
+                                description: 'Inicio, RFC 3339',
+                                required: true,
+                            },
+                            {
+                                name: 'ends_at',
+                                type: 'string',
+                                description: 'Final, RFC 3339',
+                                required: true,
+                            },
+                            {
+                                name: 'module_id',
+                                type: 'integer',
+                                description: 'Modulua: id de modules.list',
+                            },
+                            {
+                                name: 'notes',
+                                type: 'string',
+                                description: 'Notas',
+                            },
+                            {
+                                name: 'user_id',
+                                type: 'integer',
+                                description:
+                                    'Solo personal (admin, langilea, bekaduna): persona responsable si reserva para otra persona',
+                            },
+                            {
+                                name: 'member_ids',
+                                type: 'array',
+                                description: '',
+                                schema: {
+                                    description: 'Solo personal: otras personas del grupo que comparten la reserva',
+                                    items: {
+                                        type: 'integer',
+                                    },
+                                    type: 'array',
+                                },
+                            },
+                        ],
+                    },
+                    {
+                        name: 'reservations.cancel',
+                        method: 'POST',
+                        path: '/reservations/{code}/cancel',
+                        summary: 'Cancela una reserva propia que aún no ha empezado (o cualquiera, si eres admin).',
+                        read_only: false,
+                        params: [
+                            {
+                                name: 'code',
+                                type: 'string',
+                                description: 'Código de la reserva',
+                                required: true,
+                            },
+                        ],
+                    },
+                    {
+                        name: 'reviews.pending',
+                        method: 'GET',
+                        path: '/reviews',
+                        summary: 'Reservas pendientes de aprobación (más de 72 h o espacios con autorización).',
+                        roles: ['admin'],
+                        read_only: true,
+                        params: null,
+                    },
+                    {
+                        name: 'reviews.decide',
+                        method: 'POST',
+                        path: '/reviews/{code}',
+                        summary: 'Aprueba o rechaza una reserva pendiente y avisa a su autor.',
+                        roles: ['admin'],
+                        read_only: false,
+                        params: [
+                            {
+                                name: 'code',
+                                type: 'string',
+                                description: 'Código de la reserva',
+                                required: true,
+                            },
+                            {
+                                name: 'decision',
+                                type: 'string',
+                                description: 'Decisión',
+                                required: true,
+                                enum: ['approve', 'reject'],
+                            },
+                            {
+                                name: 'note',
+                                type: 'string',
+                                description: 'Motivo o comentario para el usuario',
+                            },
+                        ],
+                    },
+                    {
+                        name: 'desk.scan',
+                        method: 'GET',
+                        path: '/desk/scan',
+                        summary:
+                            'Resuelve un código escaneado: una reserva (por su código) o una unidad (por su etiqueta) y quién la tiene.',
+                        roles: ['admin', 'langilea', 'bekaduna'],
+                        read_only: true,
+                        params: [
+                            {
+                                name: 'code',
+                                type: 'string',
+                                description: 'Código leído por la pistola',
+                                required: true,
+                            },
+                        ],
+                    },
+                    {
+                        name: 'desk.checkout',
+                        method: 'POST',
+                        path: '/desk/{code}/checkout',
+                        summary: 'Entrega el material de una reserva aprobada.',
+                        roles: ['admin', 'langilea', 'bekaduna'],
+                        read_only: false,
+                        params: [
+                            {
+                                name: 'code',
+                                type: 'string',
+                                description: 'Código de la reserva',
+                                required: true,
+                            },
+                        ],
+                    },
+                    {
+                        name: 'desk.return',
+                        method: 'POST',
+                        path: '/desk/{code}/return',
+                        summary: 'Registra una devolución: una unidad (item_code) o todo el préstamo si no se indica.',
+                        roles: ['admin', 'langilea', 'bekaduna'],
+                        read_only: false,
+                        params: [
+                            {
+                                name: 'code',
+                                type: 'string',
+                                description: 'Código de la reserva',
+                                required: true,
+                            },
+                            {
+                                name: 'item_code',
+                                type: 'string',
+                                description: 'Etiqueta de la unidad devuelta',
+                            },
+                        ],
+                    },
+                    {
+                        name: 'notifications.list',
+                        method: 'GET',
+                        path: '/notifications',
+                        summary: 'Mis notificaciones, las más recientes primero.',
+                        read_only: true,
+                        params: [
+                            {
+                                name: 'unread',
+                                type: 'boolean',
+                                description: 'Solo las no leídas',
+                            },
+                        ],
+                    },
+                    {
+                        name: 'statistics',
+                        method: 'GET',
+                        path: '/statistics',
+                        summary: 'Estadísticas de uso de los últimos 30 días.',
+                        roles: ['admin', 'langilea', 'irakaslea'],
+                        read_only: true,
+                        params: null,
+                    },
+                    {
+                        name: 'inventory.import',
+                        method: 'POST',
+                        path: '/inventory/import',
+                        summary:
+                            'Importa material al inventario desde texto CSV (columnas: product, category, number, code, serial_number, purchased_on, components, status, notes, requires_approval).',
+                        roles: ['admin', 'langilea'],
+                        read_only: false,
+                        params: [
+                            {
+                                name: 'csv',
+                                type: 'string',
+                                description: 'Contenido CSV con cabecera',
+                                required: true,
+                            },
+                        ],
+                    },
+                ];
+                const esc = (s) =>
+                    String(s ?? '').replace(
+                        /[&<>"']/g,
+                        (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+                    );
+                const events = [
+                    ['reservation.created', 'Autor', 'Reserva aprobada al crearla'],
+                    ['reservation.pending', 'Autor', 'Reserva que necesita aprobación'],
+                    ['reservation.awaiting_review', 'Todos los admin', 'Llega una reserva pendiente'],
+                    ['reservation.approved / rejected', 'Autor', 'Un admin decide (con motivo opcional)'],
+                    ['reservation.cancelled', 'Autor', 'Se cancela'],
+                    ['reservation.checked_out', 'Autor', 'El mostrador entrega el material'],
+                    ['reservation.returned', 'Autor', 'Vuelve la última unidad'],
+                    ['reservation.reminder', 'Autor', '24 h antes del inicio (tarea cada 15 min)'],
+                    ['reservation.overdue', 'Autor', 'Una vez, al pasar la fecha de entrega sin devolver'],
+                ];
+                document.getElementById('events').innerHTML = events
+                    .map((e) => `<tr><td><code>${esc(e[0])}</code></td><td>${esc(e[1])}</td><td>${esc(e[2])}</td></tr>`)
+                    .join('');
+                const roles = (r) =>
+                    r && r.length
+                        ? r.map((x) => `<span class="pill">${esc(x)}</span>`).join(' ')
+                        : '<span class="small">todos</span>';
+                const params = (p) =>
+                    (p || [])
+                        .map(
+                            (x) =>
+                                `<code>${esc(x.name)}</code>${x.required ? '*' : ''} <span class="small">${esc(x.type)}</span>`,
+                        )
+                        .join('<br>');
+                const tbody = document.getElementById('ops');
+                const render = (q) => {
+                    const s = q.trim().toLowerCase();
+                    tbody.innerHTML = ops
+                        .filter((o) => !s || JSON.stringify(o).toLowerCase().includes(s))
+                        .map(
+                            (o) =>
+                                `<tr><td><code>${esc(o.name)}</code></td><td><b class="m-${esc(o.method)}">${esc(o.method)}</b> <code>/api${esc(o.path)}</code></td><td>${roles(o.roles)}</td><td>${esc(o.summary)}</td><td>${params(o.params)}</td></tr>`,
+                        )
+                        .join('');
+                };
+                render('');
+                document.getElementById('q').addEventListener('input', (e) => render(e.target.value));
+                for (const b of document.querySelectorAll('.copy'))
+                    b.addEventListener('click', async () => {
+                        try {
+                            await navigator.clipboard.writeText(document.getElementById(b.dataset.for).textContent);
+                            b.textContent = 'Copiado';
+                        } catch {
+                            b.textContent = 'Selecciona y copia';
+                        }
+                        setTimeout(() => (b.textContent = 'Copiar'), 1500);
+                    });
+            }
+        </script>
+    </body>
+</html>

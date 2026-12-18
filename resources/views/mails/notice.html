@@ -1,0 +1,10 @@
+{{template "mail::layout" .}}
+
+{{define "content"}}
+<h1>{{.Title}}</h1>
+<p>{{.Body}}</p>
+
+{{if .URL}}
+{{template "mail::button" (dict "Label" "Ikusi" "URL" .URL)}}
+{{end}}
+{{end}}
