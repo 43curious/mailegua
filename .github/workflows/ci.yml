@@ -38,6 +38,9 @@ jobs:
               run: go vet ./...
 
             - name: Test
+              env:
+                  DATABASE_URL: sqlite:storage/database.sqlite
+                  APP_TIMEZONE: Europe/Madrid
               run: go test -race -coverprofile=coverage.out ./...
 
             - name: Build binary
