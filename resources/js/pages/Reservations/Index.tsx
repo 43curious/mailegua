@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { ModuleBatchBar, useSelection } from '@/components/Modules';
 import { reservationSummary } from '@/components/ReservationCard';
 import StatusBadge, { displayStatus } from '@/components/StatusBadge';
-import { Button, Input, Select } from '@/components/ui';
+import { Button, Input, type PageMeta, Pagination, Select } from '@/components/ui';
 import AppLayout from '@/layouts/AppLayout';
 import { formatDateTime } from '@/lib/dates';
 import { t } from '@/lib/i18n';
@@ -16,9 +16,10 @@ type Tab = 'today' | 'upcoming' | 'pending' | 'all';
 interface Props {
     everyone: boolean;
     tabs: Tab[];
-    filters: { tab: Tab; search: string; module: string; status: string };
+    filters: { tab: Tab; search: string; module: string; status: string; page?: number };
     counts: Partial<Record<Tab, number>>;
     reservations: Reservation[];
+    pagination?: PageMeta;
     modules: Module[] | null;
     now: string;
 }
@@ -30,7 +31,16 @@ const tabLabels: Record<Tab, string> = {
     all: 'Todas',
 };
 
-export default function ReservationsIndex({ everyone, tabs, filters, counts, reservations, modules, now }: Props) {
+export default function ReservationsIndex({
+    everyone,
+    tabs,
+    filters,
+    counts,
+    reservations,
+    pagination,
+    modules,
+    now,
+}: Props) {
     const page = usePage();
     const path = page.url.split('?')[0];
     const isAdmin = page.props.auth.user?.role === 'admin';
@@ -46,9 +56,11 @@ export default function ReservationsIndex({ everyone, tabs, filters, counts, res
     const reviewing = filters.tab === 'pending';
 
     const visit = (changes: Partial<Props['filters']>) => {
+        const merged = { ...filters, search, page: 1, ...changes };
         const query = Object.fromEntries(
-            Object.entries({ ...filters, search, ...changes }).filter(
-                ([key, value]) => value && !(key === 'tab' && value === 'today'),
+            Object.entries(merged).filter(
+                ([key, value]) =>
+                    value && !(key === 'tab' && value === 'today') && !(key === 'page' && Number(value) <= 1),
             ),
         );
         selection.clear();
@@ -271,6 +283,8 @@ export default function ReservationsIndex({ everyone, tabs, filters, counts, res
                         </table>
                     </div>
                 )}
+
+                <Pagination meta={pagination} onPage={(page) => visit({ page })} />
             </section>
 
             {batch && (

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { itemLabel } from '@/components/ReservationCard';
 import StatusBadge, { displayStatus } from '@/components/StatusBadge';
-import { Button, Card } from '@/components/ui';
+import { Button, buttonClasses, Card } from '@/components/ui';
 import AppLayout from '@/layouts/AppLayout';
 import { componentSummary } from '@/lib/components';
 import { formatDateTime, formatTime } from '@/lib/dates';
@@ -185,8 +185,8 @@ export default function Return({ reservation, can, now }: Props) {
                                     {t('Devuelto a las :time', { time: formatTime(reservation.returned_at ?? now) })}
                                 </p>
                             </div>
-                            <Link href="/">
-                                <Button variant="secondary">{t('Tareas de hoy')}</Button>
+                            <Link href="/" className={buttonClasses('secondary')}>
+                                {t('Tareas de hoy')}
                             </Link>
                         </div>
                     ) : (

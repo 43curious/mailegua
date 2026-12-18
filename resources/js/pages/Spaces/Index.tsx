@@ -22,6 +22,7 @@ import { Button, Card, Empty, Input, Select } from '@/components/ui';
 import AppLayout from '@/layouts/AppLayout';
 import { formatDateTime, overlaps, toISO } from '@/lib/dates';
 import { t } from '@/lib/i18n';
+import { fold } from '@/lib/text';
 import { type Booking, type Module, type Person, type Space, type Window } from '@/types';
 
 interface Props {
@@ -36,7 +37,7 @@ const describe = (space: Space) =>
 
 export default function SpacesIndex({ availability, window: view, modules, people }: Props) {
     const me = usePage().props.auth.user;
-    const { when, setWhen, start, end, valid, hours } = useWhen();
+    const { when, setWhen, start, end, valid, hours } = useWhen(view);
     const [step, setStep] = useState<Step>('pick');
     const [kind, setKind] = useState('');
     const [search, setSearch] = useState('');
@@ -49,10 +50,13 @@ export default function SpacesIndex({ availability, window: view, modules, peopl
         valid && !bookings.some((b) => overlaps(start, end, b.starts_at, b.ends_at));
 
     const kinds = useMemo(() => [...new Set(availability.map((entry) => entry.space.kind))].sort(), [availability]);
-    const visible = availability.filter(
-        (entry) =>
-            (!kind || entry.space.kind === kind) && entry.space.name.toLowerCase().includes(search.toLowerCase()),
-    );
+    const visible = useMemo(() => {
+        const query = fold(search.trim());
+
+        return availability.filter(
+            (entry) => (!kind || entry.space.kind === kind) && (!query || fold(entry.space.name).includes(query)),
+        );
+    }, [availability, kind, search]);
 
     const chosen = availability.find((entry) => entry.space.id === spaceId);
     const chosenFree = !!chosen && isFree(chosen.bookings);
@@ -159,27 +163,29 @@ export default function SpacesIndex({ availability, window: view, modules, peopl
                             </Select>
                         </div>
 
-                        {visible.length === 0 && <Empty>{t('Sin datos todavía.')}</Empty>}
+                        {visible.length === 0 ? (
+                            <Empty>{t('Sin datos todavía.')}</Empty>
+                        ) : (
+                            <Card className="divide-y divide-stone-100 overflow-hidden">
+                                {visible.map(({ space, bookings }) => {
+                                    const free = isFree(bookings);
 
-                        <Card className="divide-y divide-stone-100 overflow-hidden">
-                            {visible.map(({ space, bookings }) => {
-                                const free = isFree(bookings);
-
-                                return (
-                                    <ResourceRow
-                                        key={space.id}
-                                        title={space.name}
-                                        meta={space.kind}
-                                        details={describe(space) || undefined}
-                                        approval={space.requires_approval}
-                                        chosen={spaceId === space.id ? t('Elegido') : null}
-                                        status={free ? t('Libre') : t('Ocupado')}
-                                        busy={!free}
-                                        onOpen={() => setViewing(space.id)}
-                                    />
-                                );
-                            })}
-                        </Card>
+                                    return (
+                                        <ResourceRow
+                                            key={space.id}
+                                            title={space.name}
+                                            meta={space.kind}
+                                            details={describe(space) || undefined}
+                                            approval={space.requires_approval}
+                                            chosen={spaceId === space.id ? t('Elegido') : null}
+                                            status={free ? t('Libre') : t('Ocupado')}
+                                            busy={!free}
+                                            onOpen={() => setViewing(space.id)}
+                                        />
+                                    );
+                                })}
+                            </Card>
+                        )}
                     </div>
 
                     <Basket

@@ -1,7 +1,6 @@
 import { type ReactNode } from 'react';
 
 import { formatDay, formatTime } from '@/lib/dates';
-import {} from '@/lib/i18n';
 import { type Booking } from '@/types';
 
 export interface TimelineRow {
@@ -31,6 +30,7 @@ export default function Timeline({ from, to, rows, selection }: Props) {
     const pct = (date: Date) =>
         span <= 0 ? 0 : Math.min(100, Math.max(0, ((date.getTime() - from.getTime()) / span) * 100));
     const ticks = buildTicks(from, to);
+    const majorTicks = ticks.filter((tick) => tick.major);
 
     return (
         <div className="overflow-x-auto">
@@ -88,15 +88,13 @@ export default function Timeline({ from, to, rows, selection }: Props) {
                                         }}
                                     />
                                 )}
-                                {ticks
-                                    .filter((tick) => tick.major)
-                                    .map((tick) => (
-                                        <div
-                                            key={tick.date.getTime()}
-                                            className="absolute inset-y-0 border-l border-stone-100"
-                                            style={{ left: `${pct(tick.date)}%` }}
-                                        />
-                                    ))}
+                                {majorTicks.map((tick) => (
+                                    <div
+                                        key={tick.date.getTime()}
+                                        className="absolute inset-y-0 border-l border-stone-100"
+                                        style={{ left: `${pct(tick.date)}%` }}
+                                    />
+                                ))}
                                 {row.bookings.map((booking) => {
                                     const start = new Date(booking.starts_at);
                                     const end = new Date(booking.ends_at);
@@ -131,14 +129,20 @@ function buildTicks(from: Date, to: Date): { date: Date; major: boolean }[] {
 
     const cursor = new Date(from);
     cursor.setMinutes(0, 0, 0);
-    while (cursor <= to) {
-        if (cursor >= from && cursor.getHours() % step === 0) {
-            ticks.push({
-                date: new Date(cursor),
-                major: hours <= 30 ? cursor.getHours() % 6 === 0 : cursor.getHours() === 0,
-            });
-        }
+    while (cursor <= to && (cursor < from || cursor.getHours() % step !== 0)) {
         cursor.setHours(cursor.getHours() + 1);
+    }
+    while (cursor <= to) {
+        ticks.push({
+            date: new Date(cursor),
+            major: hours <= 30 ? cursor.getHours() % 6 === 0 : cursor.getHours() === 0,
+        });
+        if (step === 24) {
+            cursor.setDate(cursor.getDate() + 1);
+            cursor.setHours(0, 0, 0, 0);
+        } else {
+            cursor.setHours(cursor.getHours() + step);
+        }
     }
 
     return ticks;

@@ -36,11 +36,7 @@ func Show(r *web.Request) *web.Response {
 		} else if err != nil {
 			return web.Fail(err)
 		} else {
-			actions.Redact(models.CurrentUser(r), scan.Reservation)
-			if scan.Item != nil {
-				visible := scan.Item.ForViewer(models.CurrentUser(r))
-				scan.Item = &visible
-			}
+			actions.RedactScan(models.CurrentUser(r), &scan)
 			props["scan"] = scan
 		}
 	}

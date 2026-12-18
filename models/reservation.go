@@ -67,10 +67,6 @@ func (r Reservation) Duration() time.Duration {
 	return r.EndsAt.Sub(r.StartsAt)
 }
 
-func (r Reservation) IsOverdue(now time.Time) bool {
-	return r.Status == StatusCheckedOut && now.After(r.EndsAt)
-}
-
 func (r Reservation) IsCancellable(now time.Time) bool {
 	switch r.Status {
 	case StatusPending:

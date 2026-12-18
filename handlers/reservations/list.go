@@ -3,9 +3,11 @@ package reservations
 import (
 	"slices"
 	"strconv"
+	"strings"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/date"
+	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
@@ -20,7 +22,10 @@ type Filters struct {
 	Module string `json:"module"`
 	// Status narrows to "checked_out" or "overdue" loans, for the statistics tiles.
 	Status string `json:"status"`
+	Page   int    `json:"page"`
 }
+
+const reservationsPerPage = 50
 
 // Index is the reservations table: one's own (and one's groups') reservations for students
 // and teachers, every reservation for the people who manage them. Administrators also get
@@ -55,14 +60,20 @@ func Index(r *web.Request) *web.Response {
 		return inTab(r, filtered(r, q, filters), tab)
 	}
 
-	counts := map[string]int{}
-	for _, tab := range tabs {
-		if counts[tab], err = query(tab).Count(r); err != nil {
-			return web.Fail(err)
-		}
+	counts, err := countTabs(r, everyone, user.ID, filters, user.IsAdmin())
+	if err != nil {
+		return web.Fail(err)
 	}
 
-	reservations, err := query(filters.Tab).With("user", "space", "items.item.product", "module", "members").Limit(300).Get(r)
+	total := counts[filters.Tab]
+	lastPage := max(1, (total+reservationsPerPage-1)/reservationsPerPage)
+	page := min(max(1, filters.Page), lastPage)
+
+	reservations, err := query(filters.Tab).
+		With("user", "space", "items.item.product", "module", "members").
+		Limit(reservationsPerPage).
+		Offset((page - 1) * reservationsPerPage).
+		Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -80,8 +91,14 @@ func Index(r *web.Request) *web.Response {
 		"filters":      filters,
 		"counts":       counts,
 		"reservations": redacted(reservations, user),
-		"modules":      modules,
-		"now":          date.Now(r),
+		"pagination": map[string]int{
+			"page":      page,
+			"per_page":  reservationsPerPage,
+			"total":     total,
+			"last_page": lastPage,
+		},
+		"modules": modules,
+		"now":     date.Now(r),
 	})
 }
 
@@ -133,4 +150,69 @@ func inTab(r *web.Request, q *model.Builder[models.Reservation], tab string) *mo
 	default:
 		return q.OrderByDesc("starts_at").OrderByDesc("id")
 	}
+}
+
+func countTabs(r *web.Request, everyone bool, userID int64, filters Filters, includePending bool) (map[string]int, error) {
+	start, end := actions.Today(r)
+	now := date.Now(r)
+
+	where := []string{"1 = 1"}
+	args := []any{
+		models.StatusCancelled, models.StatusRejected, end.UTC(), start.UTC(), models.StatusCheckedOut,
+		models.StatusPending, models.StatusApproved, end.UTC(),
+		models.StatusPending,
+	}
+
+	if !everyone {
+		where = append(where, "(reservations.user_id = ? or "+models.MemberClause+")")
+		args = append(args, userID, userID)
+	}
+	switch filters.Status {
+	case "checked_out":
+		where = append(where, "reservations.status = ?")
+		args = append(args, models.StatusCheckedOut)
+	case "overdue":
+		where = append(where, "reservations.status = ? and reservations.ends_at < ?")
+		args = append(args, models.StatusCheckedOut, now.UTC())
+	}
+	if filters.Module == "none" {
+		where = append(where, "reservations.module_id is null")
+	} else if id, err := strconv.ParseInt(filters.Module, 10, 64); err == nil {
+		where = append(where, "reservations.module_id = ?")
+		args = append(args, id)
+	}
+	if filters.Search != "" {
+		like := "%" + filters.Search + "%"
+		where = append(where, `(lower(reservations.code) like lower(?)
+			or exists (select 1 from users u where u.id = reservations.user_id and u.name like ?)
+			or exists (select 1 from modules m where m.id = reservations.module_id and m.code like ?))`)
+		args = append(args, like, like, like)
+	}
+
+	type row struct {
+		Today    int `json:"today"`
+		Upcoming int `json:"upcoming"`
+		Pending  int `json:"pending"`
+		All      int `json:"all"`
+	}
+	totals, err := db.SelectOne[row](r, `select
+		coalesce(sum(case when status not in (?, ?) and starts_at < ? and (ends_at >= ? or status = ?) then 1 else 0 end), 0) as today,
+		coalesce(sum(case when status in (?, ?) and starts_at >= ? then 1 else 0 end), 0) as upcoming,
+		coalesce(sum(case when status = ? then 1 else 0 end), 0) as pending,
+		count(*) as "all"
+		from reservations where `+strings.Join(where, " and "), args...)
+	if err != nil {
+		return nil, err
+	}
+
+	counts := map[string]int{
+		"today":    totals.Today,
+		"upcoming": totals.Upcoming,
+		"all":      totals.All,
+	}
+	if includePending {
+		counts["pending"] = totals.Pending
+	}
+
+	return counts, nil
 }

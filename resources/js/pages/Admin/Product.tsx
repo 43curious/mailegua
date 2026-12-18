@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import ComponentEditor from '@/components/ComponentEditor';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import StatusBadge from '@/components/StatusBadge';
-import { Button, Card, ErrorList, Field, Input, Select } from '@/components/ui';
+import { Button, Card, Empty, ErrorList, Field, Input, Select } from '@/components/ui';
 import AppLayout from '@/layouts/AppLayout';
 import { componentSummary } from '@/lib/components';
 import { t } from '@/lib/i18n';
@@ -95,11 +95,7 @@ export default function ProductEdit({ product, statuses, categories, bookings }:
                         </Button>
                     </div>
 
-                    {items.length === 0 && (
-                        <p className="rounded-lg border border-dashed border-stone-300 p-6 text-center text-sm text-stone-500">
-                            {t('Este material aún no tiene unidades.')}
-                        </p>
-                    )}
+                    {items.length === 0 && <Empty>{t('Este material aún no tiene unidades.')}</Empty>}
 
                     {items.map((item) => (
                         <UnitCard

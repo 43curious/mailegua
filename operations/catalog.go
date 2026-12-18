@@ -230,6 +230,7 @@ func All() []Operation {
 					With("user", "space", "items.item.product", "module").
 					WhereEq("status", models.StatusPending).
 					OrderBy("created_at").
+					Limit(200).
 					Get(ctx)
 			},
 		},
@@ -360,12 +361,22 @@ func spaceAvailability(ctx context.Context, _ *models.User, args Args) (any, err
 		return nil, err
 	}
 
+	spaceIDs := make([]int64, len(spaces))
+	for i, space := range spaces {
+		spaceIDs[i] = space.ID
+	}
+	allBookings, err := actions.SpacesBookings(ctx, spaceIDs, from, to)
+	if err != nil {
+		return nil, err
+	}
+	bySpace := map[int64][]actions.Booking{}
+	for _, booking := range allBookings {
+		bySpace[booking.SpaceID] = append(bySpace[booking.SpaceID], booking)
+	}
+
 	out := make([]spaceAvailabilityEntry, 0, len(spaces))
 	for _, space := range spaces {
-		bookings, err := actions.SpaceBookings(ctx, space.ID, from, to)
-		if err != nil {
-			return nil, err
-		}
+		bookings := bySpace[space.ID]
 		if bookings == nil {
 			bookings = []actions.Booking{}
 		}

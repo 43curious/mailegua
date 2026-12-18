@@ -1,6 +1,8 @@
 package products
 
 import (
+	"strconv"
+
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
@@ -42,6 +44,7 @@ func Index(r *web.Request) *web.Response {
 		}).
 		OrderBy("category").
 		OrderBy("name").
+		Limit(500).
 		Get(r)
 	if err != nil {
 		return web.Fail(err)
@@ -57,7 +60,6 @@ func Index(r *web.Request) *web.Response {
 	return inertia.Render("Admin/Inventory", inertia.Props{
 		"products":      products,
 		"importColumns": actions.ImportColumns,
-		"statuses":      models.ItemStatuses,
 	})
 }
 
@@ -68,16 +70,16 @@ func Edit(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	found, err := model.FromRoute[models.Product](r, "product")
+	id, err := strconv.ParseInt(r.PathValue("product"), 10, 64)
 	if err != nil {
-		return web.Fail(err)
+		return web.Abort(404)
 	}
 
 	product, err := model.Query[models.Product]().
 		WithQuery("items", func(q *model.Builder[models.Item]) *model.Builder[models.Item] {
 			return q.OrderBy("number")
 		}).
-		Find(r, found.ID)
+		Find(r, id)
 	if err != nil {
 		return web.Fail(err)
 	}

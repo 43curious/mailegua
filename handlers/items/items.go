@@ -1,8 +1,6 @@
 package items
 
 import (
-	"strings"
-
 	"go.laravel.com/auth"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -16,8 +14,7 @@ import (
 	"app/models"
 )
 
-type ItemForm struct {
-	ProductID    int64      `json:"product_id"`
+type ItemFields struct {
 	Number       int        `json:"number"`
 	Code         *string    `json:"code" transform:"uppercase"`
 	SerialNumber *string    `json:"serial_number"`
@@ -27,6 +24,22 @@ type ItemForm struct {
 	Notes        *string    `json:"notes"`
 	// LabelDamaged flags (or, once a new label is on, clears) a label that will not scan.
 	LabelDamaged *bool `json:"label_damaged"`
+}
+
+func (f *ItemFields) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Number, rule.Required, rule.Between(1, 999)),
+		rule.Field(&f.Code, rule.Max(32), rule.AlphaDash),
+		rule.Field(&f.SerialNumber, rule.Max(120)),
+		rule.Field(&f.Components, rule.Max(30), rule.Each(rule.Required, rule.Max(80))),
+		rule.Field(&f.Status, rule.Required, rule.In(models.ItemStatuses...)),
+		rule.Field(&f.Notes, rule.Max(2000)),
+	)
+}
+
+type ItemForm struct {
+	ProductID int64 `json:"product_id"`
+	ItemFields
 }
 
 func (f *ItemForm) Rules() validation.Rules {
@@ -53,7 +66,7 @@ func Store(r *web.Request) *web.Response {
 
 	code := actions.NewItemCode()
 	if form.Code != nil && *form.Code != "" {
-		code = strings.ToUpper(*form.Code)
+		code = *form.Code
 	}
 
 	item := models.Item{
@@ -92,7 +105,7 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	form, err := r.Validate[ItemForm]()
+	form, err := r.Validate[ItemFields]()
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -104,7 +117,7 @@ func Update(r *web.Request) *web.Response {
 		"notes":      form.Notes,
 	}
 	if form.Code != nil && *form.Code != "" {
-		values["code"] = strings.ToUpper(*form.Code)
+		values["code"] = *form.Code
 	}
 	if form.LabelDamaged != nil && *form.LabelDamaged != (item.LabelDamagedAt != nil) {
 		values["label_damaged_at"] = nil

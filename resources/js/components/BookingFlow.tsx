@@ -1,13 +1,13 @@
 import { router } from '@inertiajs/react';
 import { ArrowLeft, ArrowRight, Check, ChevronRight, ShoppingBasket } from 'lucide-react';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { ModuleSelect } from '@/components/Modules';
 import { ForWhom, type ForWhomValue } from '@/components/People';
 import { Button, Card, ErrorList, Field, Input, Select } from '@/components/ui';
 import { addDays, formatDateTime, hoursBetween, startOfDay, toISO } from '@/lib/dates';
 import { t } from '@/lib/i18n';
-import { type Module, type Person } from '@/types';
+import { type Module, type Person, type Window } from '@/types';
 
 export type Step = 'pick' | 'review';
 
@@ -52,26 +52,44 @@ function initialWhen(): When {
  * The booking times, shared by material and rooms. Changing them reloads who has what
  * in the window from the start day to the end day.
  */
-export function useWhen() {
+export function useWhen(view?: Window) {
     const [when, setWhen] = useState(initialWhen);
     const start = new Date(`${when.startDay}T${when.startTime}`);
     const end = new Date(`${when.endDay}T${when.endTime}`);
     const valid = !Number.isNaN(start.getTime()) && !Number.isNaN(end.getTime()) && end > start;
+    const loaded = useRef<[number, number] | null>(
+        view ? [new Date(view.from).getTime(), new Date(view.to).getTime()] : null,
+    );
+
+    useEffect(() => {
+        if (view) {
+            loaded.current = [new Date(view.from).getTime(), new Date(view.to).getTime()];
+        }
+    }, [view]);
 
     useEffect(() => {
         if (!valid) {
             return;
         }
 
+        const fromDate = startOfDay(start);
+        const toDate = addDays(startOfDay(end), 1);
+        if (loaded.current && loaded.current[0] <= fromDate.getTime() && loaded.current[1] >= toDate.getTime()) {
+            return;
+        }
+
         const timer = window.setTimeout(() => {
             router.reload({
                 data: {
-                    from: toISO(startOfDay(start)),
-                    to: toISO(addDays(startOfDay(end), 1)),
+                    from: toISO(fromDate),
+                    to: toISO(toDate),
                     start: `${when.startDay}T${when.startTime}`,
                     end: `${when.endDay}T${when.endTime}`,
                 },
                 only: ['availability', 'window'],
+                onSuccess: () => {
+                    loaded.current = [fromDate.getTime(), toDate.getTime()];
+                },
             });
         }, 250);
 

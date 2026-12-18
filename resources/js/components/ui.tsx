@@ -11,18 +11,16 @@ const variants: Record<Variant, string> = {
     ghost: 'text-stone-600 hover:bg-stone-100 hover:text-stone-900',
 };
 
+export function buttonClasses(variant: Variant = 'primary', className = '') {
+    return `inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium transition disabled:cursor-not-allowed ${variants[variant]} ${className}`;
+}
+
 export function Button({
     variant = 'primary',
     className = '',
     ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
-    return (
-        <button
-            type="button"
-            className={`inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium transition disabled:cursor-not-allowed ${variants[variant]} ${className}`}
-            {...props}
-        />
-    );
+    return <button type="button" className={buttonClasses(variant, className)} {...props} />;
 }
 
 /** Full width unless the caller sets a width of its own. */
@@ -91,5 +89,38 @@ export function ErrorList({ errors }: { errors: Record<string, string> }) {
                 <p key={field}>{t(message)}</p>
             ))}
         </div>
+    );
+}
+
+export interface PageMeta {
+    page: number;
+    per_page: number;
+    total: number;
+    last_page: number;
+}
+
+export function Pagination({ meta, onPage }: { meta?: PageMeta; onPage: (page: number) => void }) {
+    if (!meta || meta.last_page <= 1) {
+        return null;
+    }
+
+    return (
+        <nav className="mt-4 flex items-center justify-between text-sm text-stone-600" aria-label={t('Paginación')}>
+            <span>
+                {meta.page} / {meta.last_page} ({meta.total})
+            </span>
+            <div className="flex gap-2">
+                <Button variant="secondary" disabled={meta.page <= 1} onClick={() => onPage(meta.page - 1)}>
+                    {t('Anterior')}
+                </Button>
+                <Button
+                    variant="secondary"
+                    disabled={meta.page >= meta.last_page}
+                    onClick={() => onPage(meta.page + 1)}
+                >
+                    {t('Siguiente')}
+                </Button>
+            </div>
+        </nav>
     );
 }

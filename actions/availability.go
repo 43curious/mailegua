@@ -87,13 +87,27 @@ func ItemBookings(ctx context.Context, productIDs []int64, from, to time.Time) (
 
 // SpaceBookings lists the bookings that hold the space between from and to.
 func SpaceBookings(ctx context.Context, spaceID int64, from, to time.Time) ([]Booking, error) {
+	return SpacesBookings(ctx, []int64{spaceID}, from, to)
+}
+
+// SpacesBookings lists the bookings that hold any of the spaces between from and to.
+func SpacesBookings(ctx context.Context, spaceIDs []int64, from, to time.Time) ([]Booking, error) {
+	if len(spaceIDs) == 0 {
+		return nil, nil
+	}
+
 	clause, blocking := overlappingClause(ctx, from, to)
-	query := `select r.id as reservation_id, r.space_id, r.starts_at, r.ends_at, r.status, u.name as holder
+	query := fmt.Sprintf(`select r.id as reservation_id, r.space_id, r.starts_at, r.ends_at, r.status, u.name as holder
 		from reservations r
 		join users u on u.id = r.user_id
-		where r.space_id = ? and ` + clause + ` order by r.starts_at`
+		where r.space_id in (%s) and %s
+		order by r.starts_at`, placeholders(len(spaceIDs)), clause)
 
-	args := append([]any{spaceID}, blocking...)
+	args := make([]any, 0, len(spaceIDs)+len(blocking))
+	for _, id := range spaceIDs {
+		args = append(args, id)
+	}
+	args = append(args, blocking...)
 
 	bookings, err := db.Select[Booking](ctx, query, args...)
 	if err != nil {
@@ -106,6 +120,10 @@ func SpaceBookings(ctx context.Context, spaceID int64, from, to time.Time) ([]Bo
 // Availability describes how many units of each product are free for the whole of [from, to),
 // and when each unit is taken inside that window.
 func Availability(ctx context.Context, products []models.Product, from, to time.Time) ([]ProductAvailability, error) {
+	if len(products) == 0 {
+		return []ProductAvailability{}, nil
+	}
+
 	ids := make([]int64, len(products))
 	for i, product := range products {
 		ids[i] = product.ID
@@ -130,15 +148,16 @@ func Availability(ctx context.Context, products []models.Product, from, to time.
 		byItem[booking.ItemID] = append(byItem[booking.ItemID], booking)
 	}
 
+	byProduct := map[int64][]models.Item{}
+	for _, item := range items {
+		byProduct[item.ProductID] = append(byProduct[item.ProductID], item)
+	}
+
 	result := make([]ProductAvailability, 0, len(products))
 	for _, product := range products {
 		entry := ProductAvailability{Product: product, Items: []ItemAvailability{}}
 
-		for _, item := range items {
-			if item.ProductID != product.ID {
-				continue
-			}
-
+		for _, item := range byProduct[product.ID] {
 			free := item.Status == models.ItemAvailable && len(byItem[item.ID]) == 0
 			entry.Total++
 			if free {

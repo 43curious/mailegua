@@ -1,6 +1,8 @@
 package users
 
 import (
+	"strconv"
+
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
 	"go.laravel.com/hash"
@@ -37,17 +39,41 @@ func (f *RoleChange) Rules() validation.Rules {
 	return validation.For(f, rule.Field(&f.Role, rule.Required, rule.In(models.Roles...)))
 }
 
+const usersPerPage = 50
+
 func Index(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, models.ManageUsers()); err != nil {
 		return web.Fail(err)
 	}
 
-	users, err := model.Query[models.User]().OrderBy("name").Get(r)
+	total, err := model.Query[models.User]().Count(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	return inertia.Render("Admin/Users", inertia.Props{"users": users, "roles": models.Roles})
+	lastPage := max(1, (total+usersPerPage-1)/usersPerPage)
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	page = min(max(1, page), lastPage)
+
+	users, err := model.Query[models.User]().
+		OrderBy("name").
+		Limit(usersPerPage).
+		Offset((page - 1) * usersPerPage).
+		Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("Admin/Users", inertia.Props{
+		"users": users,
+		"roles": models.Roles,
+		"pagination": map[string]int{
+			"page":      page,
+			"per_page":  usersPerPage,
+			"total":     total,
+			"last_page": lastPage,
+		},
+	})
 }
 
 func Store(r *web.Request) *web.Response {

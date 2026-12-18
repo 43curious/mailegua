@@ -46,43 +46,54 @@ func Stats(ctx context.Context) (Statistics, error) {
 	now := date.Now(ctx)
 	tz := services.From(ctx).Timezone
 	since := now.AddDate(0, 0, -statsWindow).UTC()
-	todayStart := startOfDay(now.In(tz))
+	todayStart, todayEnd := Today(ctx)
 
 	stats := Statistics{WindowDays: statsWindow}
 	var err error
 
-	counts := []struct {
-		target *int
-		query  func() (int, error)
-	}{
-		{&stats.ActiveLoans, func() (int, error) {
-			return model.Query[models.Reservation]().WhereEq("status", models.StatusCheckedOut).Count(ctx)
-		}},
-		{&stats.Overdue, func() (int, error) {
-			return model.Query[models.Reservation]().WhereEq("status", models.StatusCheckedOut).WhereLt("ends_at", now).Count(ctx)
-		}},
-		{&stats.PendingReviews, func() (int, error) {
-			return model.Query[models.Reservation]().WhereEq("status", models.StatusPending).Count(ctx)
-		}},
-		{&stats.StartingToday, func() (int, error) {
-			return model.Query[models.Reservation]().
-				WhereIn("status", models.BlockingStatuses).
-				WhereGe("starts_at", todayStart.UTC()).
-				WhereLt("starts_at", todayStart.AddDate(0, 0, 1).UTC()).
-				Count(ctx)
-		}},
-		{&stats.Items, func() (int, error) {
-			return model.Query[models.Item]().WhereNe("status", models.ItemRetired).Count(ctx)
-		}},
-		{&stats.InMaintenance, func() (int, error) {
-			return model.Query[models.Item]().WhereEq("status", models.ItemMaintenance).Count(ctx)
-		}},
-		{&stats.Users, func() (int, error) { return model.Query[models.User]().Count(ctx) }},
+	type reservationCounts struct {
+		ActiveLoans    int `json:"active_loans"`
+		Overdue        int `json:"overdue"`
+		PendingReviews int `json:"pending_reviews"`
+		StartingToday  int `json:"starting_today"`
 	}
-	for _, c := range counts {
-		if *c.target, err = c.query(); err != nil {
-			return stats, err
-		}
+	resCounts, err := db.SelectOne[reservationCounts](ctx, `select
+		coalesce(sum(case when status = ? then 1 else 0 end), 0) as active_loans,
+		coalesce(sum(case when status = ? and ends_at < ? then 1 else 0 end), 0) as overdue,
+		coalesce(sum(case when status = ? then 1 else 0 end), 0) as pending_reviews,
+		coalesce(sum(case when status in (?, ?, ?) and starts_at >= ? and starts_at < ? then 1 else 0 end), 0) as starting_today
+		from reservations`,
+		models.StatusCheckedOut,
+		models.StatusCheckedOut, now.UTC(),
+		models.StatusPending,
+		models.StatusPending, models.StatusApproved, models.StatusCheckedOut, todayStart.UTC(), todayEnd.UTC(),
+	)
+	if err != nil {
+		return stats, err
+	}
+	stats.ActiveLoans = resCounts.ActiveLoans
+	stats.Overdue = resCounts.Overdue
+	stats.PendingReviews = resCounts.PendingReviews
+	stats.StartingToday = resCounts.StartingToday
+
+	type itemCounts struct {
+		Items         int `json:"items"`
+		InMaintenance int `json:"in_maintenance"`
+	}
+	itCounts, err := db.SelectOne[itemCounts](ctx, `select
+		coalesce(sum(case when status != ? then 1 else 0 end), 0) as items,
+		coalesce(sum(case when status = ? then 1 else 0 end), 0) as in_maintenance
+		from items`,
+		models.ItemRetired, models.ItemMaintenance,
+	)
+	if err != nil {
+		return stats, err
+	}
+	stats.Items = itCounts.Items
+	stats.InMaintenance = itCounts.InMaintenance
+
+	if stats.Users, err = model.Query[models.User]().Count(ctx); err != nil {
+		return stats, err
 	}
 
 	booked := `r.status not in ('cancelled', 'rejected') and r.starts_at >= ?`
@@ -123,11 +134,14 @@ func days(ctx context.Context, since, now time.Time, tz *time.Location) ([]Day, 
 	firstDay := startOfDay(since.In(tz))
 	lastDay := startOfDay(now.In(tz))
 
-	reservations, err := model.Query[models.Reservation]().
-		WhereNotIn("status", []models.ReservationStatus{models.StatusCancelled, models.StatusRejected}).
-		WhereGe("starts_at", firstDay.UTC()).
-		WhereLt("starts_at", lastDay.AddDate(0, 0, 1).UTC()).
-		Get(ctx)
+	type row struct {
+		StartsAt time.Time              `json:"starts_at"`
+		Kind     models.ReservationKind `json:"kind"`
+	}
+	reservations, err := db.Select[row](ctx, `select starts_at, kind from reservations
+		where status not in (?, ?) and starts_at >= ? and starts_at < ?`,
+		models.StatusCancelled, models.StatusRejected, firstDay.UTC(), lastDay.AddDate(0, 0, 1).UTC(),
+	)
 	if err != nil {
 		return nil, err
 	}

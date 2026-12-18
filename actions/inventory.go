@@ -62,6 +62,7 @@ func importInventory(ctx context.Context, src io.Reader, allowAdminFields bool) 
 
 	err = db.Transaction(ctx, func(ctx context.Context) error {
 		products := map[string]*models.Product{}
+		maxNumber := map[int64]int{}
 
 		for n, cells := range rows[1:] {
 			row := map[string]string{}
@@ -74,7 +75,7 @@ func importInventory(ctx context.Context, src io.Reader, allowAdminFields bool) 
 				continue
 			}
 
-			if err := importRow(ctx, row, products, allowAdminFields, &result); err != nil {
+			if err := importRow(ctx, row, products, maxNumber, allowAdminFields, &result); err != nil {
 				var p *Problem
 				if errors.As(err, &p) {
 					result.Errors = append(result.Errors, fmt.Sprintf("%d. errenkada: %s", n+2, p.Message))
@@ -94,7 +95,7 @@ func importInventory(ctx context.Context, src io.Reader, allowAdminFields bool) 
 	return result, err
 }
 
-func importRow(ctx context.Context, row map[string]string, products map[string]*models.Product, allowAdminFields bool, result *ImportResult) error {
+func importRow(ctx context.Context, row map[string]string, products map[string]*models.Product, maxNumber map[int64]int, allowAdminFields bool, result *ImportResult) error {
 	product, err := importProduct(ctx, row, products)
 	if err != nil {
 		return err
@@ -157,14 +158,17 @@ func importRow(ctx context.Context, row map[string]string, products map[string]*
 	}
 
 	if number == 0 {
-		highest, err := model.Query[models.Item]().WhereEq("product_id", product.ID).Max[*int64](ctx, "number")
-		if err != nil {
-			return err
+		highest, ok := maxNumber[product.ID]
+		if !ok {
+			found, err := model.Query[models.Item]().WhereEq("product_id", product.ID).Max[*int64](ctx, "number")
+			if err != nil {
+				return err
+			}
+			if found != nil {
+				highest = int(*found)
+			}
 		}
-		number = 1
-		if highest != nil {
-			number = int(*highest) + 1
-		}
+		number = highest + 1
 	}
 
 	var serial *string
@@ -184,6 +188,9 @@ func importRow(ctx context.Context, row map[string]string, products map[string]*
 	}
 	if err := model.Create(ctx, &item); err != nil {
 		return err
+	}
+	if number > maxNumber[product.ID] {
+		maxNumber[product.ID] = number
 	}
 	result.Created++
 

@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 
 import Barcode from '@/components/Barcode';
-import { Button, PageHeader } from '@/components/ui';
+import { Button, Empty, PageHeader } from '@/components/ui';
 import AppLayout from '@/layouts/AppLayout';
 import { t } from '@/lib/i18n';
 import { type Item } from '@/types';
@@ -24,11 +24,7 @@ export default function Labels({ items, filters }: { items: Item[]; filters: { d
                         {t('Etiquetas estropeadas')}
                     </Link>
                 </div>
-                {items.length === 0 && (
-                    <p className="rounded-lg border border-dashed border-stone-300 p-8 text-center text-sm text-stone-500">
-                        {t('No hay etiquetas que imprimir.')}
-                    </p>
-                )}
+                {items.length === 0 && <Empty>{t('No hay etiquetas que imprimir.')}</Empty>}
             </div>
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 print:grid-cols-3 print:gap-2">

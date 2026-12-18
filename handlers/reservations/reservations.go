@@ -22,13 +22,13 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	if err := auth.Authorize(r, models.ViewReservation(&found)); err != nil {
+		return web.Abort(404)
+	}
+
 	reservation, err := actions.LoadReservation(r, found.Code)
 	if err != nil {
 		return web.Fail(err)
-	}
-
-	if err := auth.Authorize(r, models.ViewReservation(reservation)); err != nil {
-		return web.Abort(404)
 	}
 
 	canCancel, err := auth.Can(r, models.CancelReservation(reservation))
@@ -46,8 +46,10 @@ func Show(r *web.Request) *web.Response {
 	}
 	canEdit = canEdit && slices.Contains(models.BlockingStatuses, reservation.Status)
 
+	actions.Redact(models.CurrentUser(r), reservation)
+
 	props := inertia.Props{
-		"reservation": redacted([]models.Reservation{*reservation}, models.CurrentUser(r))[0],
+		"reservation": reservation,
 		"can": map[string]bool{
 			"cancel": canCancel,
 			"review": canReview && reservation.Status == models.StatusPending,

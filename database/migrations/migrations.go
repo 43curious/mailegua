@@ -15,4 +15,5 @@ var All = []db.Migration{
 	{Name: "2026_12_16_160000_create_modules_table", Run: createModulesTable},
 	{Name: "2026_12_16_170000_create_reservation_members_table", Run: createReservationMembersTable},
 	{Name: "2026_12_17_100000_add_return_checks", Run: addReturnChecks},
+	{Name: "2026_12_18_100000_add_query_indexes", Run: addQueryIndexes},
 }

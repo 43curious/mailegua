@@ -317,6 +317,19 @@ func assignItems(ctx context.Context, req *MaterialRequest) ([]int64, bool, erro
 		busy[booking.ItemID] = true
 	}
 
+	available, err := model.Query[models.Item]().
+		WhereIn("product_id", productIDs).
+		WhereEq("status", models.ItemAvailable).
+		OrderByDesc("number").
+		Get(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	byProduct := map[int64][]models.Item{}
+	for _, item := range available {
+		byProduct[item.ProductID] = append(byProduct[item.ProductID], item)
+	}
+
 	needsApproval := false
 	var chosen []int64
 
@@ -329,15 +342,7 @@ func assignItems(ctx context.Context, req *MaterialRequest) ([]int64, bool, erro
 		}
 		needsApproval = needsApproval || products[idx].RequiresApproval
 
-		free, err := model.Query[models.Item]().
-			WhereEq("product_id", line.ProductID).
-			WhereEq("status", models.ItemAvailable).
-			OrderByDesc("number").
-			Get(ctx)
-		if err != nil {
-			return nil, false, err
-		}
-		free = slices.DeleteFunc(free, func(item models.Item) bool {
+		free := slices.DeleteFunc(slices.Clone(byProduct[line.ProductID]), func(item models.Item) bool {
 			return busy[item.ID] || slices.Contains(chosen, item.ID)
 		})
 

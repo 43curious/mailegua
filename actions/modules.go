@@ -28,12 +28,7 @@ func AssignModule(ctx context.Context, codes []string, moduleID *int64) (int64, 
 		}
 	}
 
-	codeList := make([]any, len(codes))
-	for i, code := range codes {
-		codeList[i] = code
-	}
-
-	return model.Query[models.Reservation]().WhereIn("code", codeList).Update(ctx, db.Values{"module_id": moduleID})
+	return model.Query[models.Reservation]().WhereIn("code", codes).Update(ctx, db.Values{"module_id": moduleID})
 }
 
 // ActiveModules is the list people pick from when they reserve.

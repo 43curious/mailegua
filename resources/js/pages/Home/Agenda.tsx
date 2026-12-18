@@ -3,7 +3,7 @@ import { CircleCheck, Hand, PackageCheck, ScanBarcode, TriangleAlert, Undo2 } fr
 import { type ReactNode } from 'react';
 
 import { itemLabel } from '@/components/ReservationCard';
-import { Button, ErrorList } from '@/components/ui';
+import { Button, buttonClasses, Empty, ErrorList } from '@/components/ui';
 import AppLayout from '@/layouts/AppLayout';
 import { componentSummary } from '@/lib/components';
 import { formatDateTime, formatDay, formatTime } from '@/lib/dates';
@@ -136,11 +136,12 @@ function Return({ reservation, now }: { reservation: Reservation; now: string })
             }
             action={
                 !done && (
-                    <Link href={`/admin/desk/${reservation.code}/returns`}>
-                        <Button variant={back > 0 ? 'secondary' : 'primary'}>
-                            <ScanBarcode className="size-4" aria-hidden />
-                            {back > 0 ? t('Seguir revisando') : t('Revisar')}
-                        </Button>
+                    <Link
+                        href={`/admin/desk/${reservation.code}/returns`}
+                        className={buttonClasses(back > 0 ? 'secondary' : 'primary')}
+                    >
+                        <ScanBarcode className="size-4" aria-hidden />
+                        {back > 0 ? t('Seguir revisando') : t('Revisar')}
                     </Link>
                 )
             }
@@ -276,11 +277,7 @@ function Column({ icon, title, children }: { icon: ReactNode; title: string; chi
 }
 
 function EmptyColumn({ children }: { children: ReactNode }) {
-    return (
-        <p className="rounded-lg border border-dashed border-stone-300 px-4 py-6 text-center text-sm text-stone-500">
-            {children}
-        </p>
-    );
+    return <Empty>{children}</Empty>;
 }
 
 function Counter({ label, value }: { label: string; value: number }) {

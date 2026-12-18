@@ -23,12 +23,22 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	spaceIDs := make([]int64, len(spaces))
+	for i, space := range spaces {
+		spaceIDs[i] = space.ID
+	}
+	allBookings, err := actions.SpacesBookings(r, spaceIDs, window.From, window.To)
+	if err != nil {
+		return web.Fail(err)
+	}
+	bySpace := map[int64][]actions.Booking{}
+	for _, booking := range allBookings {
+		bySpace[booking.SpaceID] = append(bySpace[booking.SpaceID], booking)
+	}
+
 	availability := make([]SpaceAvailability, 0, len(spaces))
 	for _, space := range spaces {
-		bookings, err := actions.SpaceBookings(r, space.ID, window.From, window.To)
-		if err != nil {
-			return web.Fail(err)
-		}
+		bookings := bySpace[space.ID]
 		if bookings == nil {
 			bookings = []actions.Booking{}
 		}

@@ -167,7 +167,7 @@ func changeUnits(ctx context.Context, reservation *models.Reservation, lines []m
 
 	if _, err := model.Query[models.ReservationItem]().
 		WhereEq("reservation_id", reservation.ID).
-		WhereNotIn("item_id", toAny(wanted)).
+		WhereNotIn("item_id", wanted).
 		Delete(ctx); err != nil {
 		return err
 	}
@@ -195,15 +195,6 @@ func checkSpaceFree(ctx context.Context, reservation *models.Reservation, spaceI
 	}
 
 	return nil
-}
-
-func toAny(ids []int64) []any {
-	out := make([]any, len(ids))
-	for i, id := range ids {
-		out[i] = id
-	}
-
-	return out
 }
 
 // Person is how the people pickers list a user.
@@ -331,12 +322,22 @@ func spaceChoices(ctx context.Context, reservation *models.Reservation, from, to
 		return nil, err
 	}
 
+	spaceIDs := make([]int64, len(spaces))
+	for i, space := range spaces {
+		spaceIDs[i] = space.ID
+	}
+	allBookings, err := SpacesBookings(ctx, spaceIDs, from, to)
+	if err != nil {
+		return nil, err
+	}
+	bySpace := map[int64][]Booking{}
+	for _, booking := range allBookings {
+		bySpace[booking.SpaceID] = append(bySpace[booking.SpaceID], booking)
+	}
+
 	choices := make([]SpaceChoice, 0, len(spaces))
 	for _, space := range spaces {
-		bookings, err := SpaceBookings(ctx, space.ID, from, to)
-		if err != nil {
-			return nil, err
-		}
+		bookings := bySpace[space.ID]
 		choice := SpaceChoice{ID: space.ID, Name: space.Name, Kind: space.Kind, Location: space.Location, Capacity: space.Capacity}
 		if i := slices.IndexFunc(bookings, func(b Booking) bool { return b.ReservationID != reservation.ID }); i >= 0 {
 			choice.Busy, choice.Holder = true, bookings[i].Holder

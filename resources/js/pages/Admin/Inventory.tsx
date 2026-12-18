@@ -1,19 +1,18 @@
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { ChevronDown, Ellipsis, FileUp, LoaderCircle, Pencil, Printer, Search, TriangleAlert } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { fold } from '@/components/Combobox';
 import StatusBadge from '@/components/StatusBadge';
-import { Button, Card, Field, Input, PageHeader } from '@/components/ui';
+import { Button, buttonClasses, Card, Empty, Field, Input, PageHeader } from '@/components/ui';
 import AppLayout from '@/layouts/AppLayout';
 import { componentSummary } from '@/lib/components';
 import { t } from '@/lib/i18n';
-import { type ItemStatus, type Product } from '@/types';
+import { type Product } from '@/types';
 
 interface Props {
     products: Product[];
     importColumns: string[];
-    statuses: ItemStatus[];
 }
 
 export default function Inventory({ products, importColumns }: Props) {
@@ -26,7 +25,24 @@ export default function Inventory({ products, importColumns }: Props) {
     const [search, setSearch] = useState('');
 
     const toggle = (id: number) => setOpen((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
-    const categories = [...new Set(products.map((product) => product.category))].sort((a, b) => a.localeCompare(b));
+    const { categories, categoryCounts, damaged } = useMemo(() => {
+        const counts = new Map<string, number>();
+        let damagedCount = 0;
+        for (const product of products) {
+            counts.set(product.category, (counts.get(product.category) ?? 0) + 1);
+            for (const item of product.items ?? []) {
+                if (item.label_damaged_at) {
+                    damagedCount++;
+                }
+            }
+        }
+
+        return {
+            categories: [...counts.keys()].sort((a, b) => a.localeCompare(b)),
+            categoryCounts: counts,
+            damaged: damagedCount,
+        };
+    }, [products]);
     const query = fold(search.trim());
     const shown = products.filter(
         (product) =>
@@ -41,13 +57,7 @@ export default function Inventory({ products, importColumns }: Props) {
             <PageHeader title={t('Inventario')}>
                 <div className="flex gap-2">
                     <Button onClick={() => setCreating(true)}>{t('Nuevo producto')}</Button>
-                    <MoreMenu
-                        importColumns={importColumns}
-                        damaged={
-                            products.flatMap((product) => product.items ?? []).filter((item) => item.label_damaged_at)
-                                .length
-                        }
-                    />
+                    <MoreMenu importColumns={importColumns} damaged={damaged} />
                 </div>
             </PageHeader>
 
@@ -85,7 +95,7 @@ export default function Inventory({ products, importColumns }: Props) {
                             key={name}
                             active={category === name}
                             onClick={() => setCategory(category === name ? null : name)}
-                            count={products.filter((product) => product.category === name).length}
+                            count={categoryCounts.get(name) ?? 0}
                         >
                             {name}
                         </Tag>
@@ -106,11 +116,7 @@ export default function Inventory({ products, importColumns }: Props) {
                 </div>
             </div>
 
-            {shown.length === 0 && (
-                <p className="rounded-lg border border-dashed border-stone-300 p-8 text-center text-sm text-stone-500">
-                    {t('No se ha encontrado nada.')}
-                </p>
-            )}
+            {shown.length === 0 && <Empty>{t('No se ha encontrado nada.')}</Empty>}
 
             <div className="flex flex-col gap-3">
                 {shown.map((product) => {
@@ -146,11 +152,12 @@ export default function Inventory({ products, importColumns }: Props) {
                                 {product.requires_approval && (
                                     <span className="text-xs text-amber-700">{t('Requiere aprobación')}</span>
                                 )}
-                                <Link href={`/admin/products/${product.id}/edit`}>
-                                    <Button variant="secondary">
-                                        <Pencil className="size-4" aria-hidden />
-                                        {t('Editar')}
-                                    </Button>
+                                <Link
+                                    href={`/admin/products/${product.id}/edit`}
+                                    className={buttonClasses('secondary')}
+                                >
+                                    <Pencil className="size-4" aria-hidden />
+                                    {t('Editar')}
                                 </Link>
                             </div>
 

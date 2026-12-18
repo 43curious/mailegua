@@ -1,13 +1,9 @@
 import { type KeyboardEvent, type ReactNode, useId, useMemo, useState } from 'react';
 
 import { Input } from '@/components/ui';
+import { fold } from '@/lib/text';
 
-/** Lower case without accents, so "jose" finds "José". */
-export const fold = (text: string) =>
-    text
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase();
+export { fold };
 
 /** A text field that suggests matching options as you type; Enter or a click picks one. */
 export function Combobox<T extends { id: number }>({

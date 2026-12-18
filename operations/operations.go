@@ -91,11 +91,7 @@ func redact(result any, viewer *models.User) any {
 			actions.Redact(viewer, &value[i])
 		}
 	case actions.Scan:
-		actions.Redact(viewer, value.Reservation)
-		if value.Item != nil {
-			visible := value.Item.ForViewer(viewer)
-			value.Item = &visible
-		}
+		actions.RedactScan(viewer, &value)
 
 		return value
 	}

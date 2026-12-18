@@ -56,7 +56,7 @@ type CreateUser struct {
 
 func (*CreateUser) Name() string { return "users:create" }
 func (*CreateUser) Description() string {
-	return "Create a user (admin, irakaslea, ikaslea or langilea)"
+	return "Create a user (admin, irakaslea, ikaslea, langilea or bekaduna)"
 }
 
 func (u *CreateUser) Flags(flags *flag.FlagSet) {

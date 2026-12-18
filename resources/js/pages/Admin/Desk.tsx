@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { itemLabel } from '@/components/ReservationCard';
 import StatusBadge, { displayStatus } from '@/components/StatusBadge';
-import { Button, Card, Empty, ErrorList, PageHeader } from '@/components/ui';
+import { Button, buttonClasses, Card, Empty, ErrorList, PageHeader } from '@/components/ui';
 import AppLayout from '@/layouts/AppLayout';
 import { componentSummary } from '@/lib/components';
 import { formatDateTime } from '@/lib/dates';
@@ -183,8 +183,11 @@ export default function Desk({ code, scan, error, upcoming, out, now }: Props) {
                                     </Button>
                                 )}
                                 {reservation.status === 'checked_out' && (
-                                    <Link href={`/admin/desk/${reservation.code}/returns`}>
-                                        <Button variant="secondary">{t('Revisar')}</Button>
+                                    <Link
+                                        href={`/admin/desk/${reservation.code}/returns`}
+                                        className={buttonClasses('secondary')}
+                                    >
+                                        {t('Revisar')}
                                     </Link>
                                 )}
                             </div>

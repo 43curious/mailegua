@@ -23,6 +23,7 @@ import AppLayout from '@/layouts/AppLayout';
 import { componentSummary } from '@/lib/components';
 import { formatDateTime, overlaps, toISO } from '@/lib/dates';
 import { t } from '@/lib/i18n';
+import { fold } from '@/lib/text';
 import { type ItemAvailability, type Module, type Person, type ProductAvailability, type Window } from '@/types';
 
 interface Props {
@@ -36,7 +37,7 @@ type Line = { entry: ProductAvailability; items: ItemAvailability[] };
 
 export default function MaterialIndex({ availability, window: view, modules, people }: Props) {
     const me = usePage().props.auth.user;
-    const { when, setWhen, start, end, valid, hours } = useWhen();
+    const { when, setWhen, start, end, valid, hours } = useWhen(view);
     const [step, setStep] = useState<Step>('pick');
     const [category, setCategory] = useState('');
     const [search, setSearch] = useState('');
@@ -45,25 +46,44 @@ export default function MaterialIndex({ availability, window: view, modules, peo
     const [forWhom, setForWhom] = useState<ForWhomValue>({ userId: null, memberIds: [] });
     const form = useForm({ module_id: '' as number | '', notes: '' });
 
-    const isFree = (item: ItemAvailability) =>
-        valid &&
-        item.status === 'available' &&
-        !item.bookings.some((b) => overlaps(start, end, b.starts_at, b.ends_at));
+    const pickedSet = useMemo(() => new Set(picked), [picked]);
+    const startTime = start.getTime();
+    const endTime = end.getTime();
+
+    const isFree = useCallback(
+        (item: ItemAvailability) =>
+            valid &&
+            item.status === 'available' &&
+            !item.bookings.some((b) => overlaps(start, end, b.starts_at, b.ends_at)),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [valid, startTime, endTime],
+    );
 
     const categories = useMemo(
         () => [...new Set(availability.map((entry) => entry.product.category))].sort(),
         [availability],
     );
-    const visible = availability.filter(
-        (entry) =>
-            (!category || entry.product.category === category) &&
-            entry.product.name.toLowerCase().includes(search.toLowerCase()),
-    );
+    const visible = useMemo(() => {
+        const query = fold(search.trim());
 
-    const basket: Line[] = availability
-        .map((entry) => ({ entry, items: entry.items.filter((item) => picked.includes(item.id)) }))
-        .filter(({ items }) => items.length > 0);
-    const busyCount = basket.reduce((sum, { items }) => sum + items.filter((item) => !isFree(item)).length, 0);
+        return availability.filter(
+            (entry) =>
+                (!category || entry.product.category === category) &&
+                (!query || fold(entry.product.name).includes(query)),
+        );
+    }, [availability, category, search]);
+
+    const basket: Line[] = useMemo(
+        () =>
+            availability
+                .map((entry) => ({ entry, items: entry.items.filter((item) => pickedSet.has(item.id)) }))
+                .filter(({ items }) => items.length > 0),
+        [availability, pickedSet],
+    );
+    const busyCount = useMemo(
+        () => basket.reduce((sum, { items }) => sum + items.filter((item) => !isFree(item)).length, 0),
+        [basket, isFree],
+    );
     const needsApproval =
         me?.role !== 'admin' && (hours > APPROVAL_HOURS || basket.some(({ entry }) => entry.product.requires_approval));
     const ready = valid && picked.length > 0 && busyCount === 0;
@@ -71,7 +91,7 @@ export default function MaterialIndex({ availability, window: view, modules, peo
     const toggle = (id: number) => setPicked((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
     const closeModal = useCallback(() => setViewing(null), []);
     const current = availability.find((entry) => entry.product.id === viewing);
-    const chosenIn = (entry: ProductAvailability) => entry.items.filter((item) => picked.includes(item.id)).length;
+    const chosenIn = (entry: ProductAvailability) => entry.items.filter((item) => pickedSet.has(item.id)).length;
 
     function go(next: Step) {
         setStep(next);
@@ -151,34 +171,36 @@ export default function MaterialIndex({ availability, window: view, modules, peo
                             </Select>
                         </div>
 
-                        {visible.length === 0 && <Empty>{t('Sin datos todavía.')}</Empty>}
+                        {visible.length === 0 ? (
+                            <Empty>{t('Sin datos todavía.')}</Empty>
+                        ) : (
+                            <Card className="divide-y divide-stone-100 overflow-hidden">
+                                {visible.map((entry) => {
+                                    const free = entry.items.filter(isFree).length;
+                                    const mine = chosenIn(entry);
 
-                        <Card className="divide-y divide-stone-100 overflow-hidden">
-                            {visible.map((entry) => {
-                                const free = entry.items.filter(isFree).length;
-                                const mine = chosenIn(entry);
-
-                                return (
-                                    <ResourceRow
-                                        key={entry.product.id}
-                                        title={entry.product.name}
-                                        meta={entry.product.category}
-                                        details={
-                                            (entry.product.components?.length ?? 0) > 0
-                                                ? t('Componentes: :list', {
-                                                      list: componentSummary(entry.product.components),
-                                                  })
-                                                : undefined
-                                        }
-                                        approval={entry.product.requires_approval}
-                                        chosen={mine > 0 ? t(':count elegidas', { count: mine }) : null}
-                                        status={t(':free de :total libres', { free, total: entry.total })}
-                                        busy={free === 0}
-                                        onOpen={() => setViewing(entry.product.id)}
-                                    />
-                                );
-                            })}
-                        </Card>
+                                    return (
+                                        <ResourceRow
+                                            key={entry.product.id}
+                                            title={entry.product.name}
+                                            meta={entry.product.category}
+                                            details={
+                                                (entry.product.components?.length ?? 0) > 0
+                                                    ? t('Componentes: :list', {
+                                                          list: componentSummary(entry.product.components),
+                                                      })
+                                                    : undefined
+                                            }
+                                            approval={entry.product.requires_approval}
+                                            chosen={mine > 0 ? t(':count elegidas', { count: mine }) : null}
+                                            status={t(':free de :total libres', { free, total: entry.total })}
+                                            busy={free === 0}
+                                            onOpen={() => setViewing(entry.product.id)}
+                                        />
+                                    );
+                                })}
+                            </Card>
+                        )}
                     </div>
 
                     <Basket

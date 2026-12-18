@@ -2,12 +2,12 @@ import { router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 import ConfirmDialog from '@/components/ConfirmDialog';
-import { Button, Card, ErrorList, Field, Input, PageHeader, Select } from '@/components/ui';
+import { Button, Card, ErrorList, Field, Input, PageHeader, type PageMeta, Pagination, Select } from '@/components/ui';
 import AppLayout from '@/layouts/AppLayout';
 import { t } from '@/lib/i18n';
 import { type Role, type User } from '@/types';
 
-export default function Users({ users, roles }: { users: User[]; roles: Role[] }) {
+export default function Users({ users, roles, pagination }: { users: User[]; roles: Role[]; pagination?: PageMeta }) {
     const { errors, auth } = usePage().props as { errors?: Record<string, string>; auth: { user: User | null } };
     const [creating, setCreating] = useState(false);
     const [removing, setRemoving] = useState<User | null>(null);
@@ -79,6 +79,13 @@ export default function Users({ users, roles }: { users: User[]; roles: Role[] }
                     </tbody>
                 </table>
             </Card>
+
+            <Pagination
+                meta={pagination}
+                onPage={(page) =>
+                    router.get('/admin/users', page > 1 ? { page } : {}, { preserveState: true, preserveScroll: true })
+                }
+            />
 
             {removing && (
                 <ConfirmDialog

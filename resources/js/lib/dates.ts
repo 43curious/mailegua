@@ -16,20 +16,9 @@ function parseDate(value: string | Date): Date {
     return new Date(value);
 }
 
-/** Value for an <input type="datetime-local"> in the browser's time zone. */
-export function toInput(date: Date): string {
-    const pad = (n: number) => String(n).padStart(2, '0');
-
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
 /** RFC 3339 in UTC with whole seconds, the format the server validates. */
 export function toISO(date: Date): string {
     return date.toISOString().replace(/\.\d{3}Z$/, 'Z');
-}
-
-export function fromInput(value: string): Date {
-    return new Date(value);
 }
 
 export function startOfDay(date: Date): Date {

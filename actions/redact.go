@@ -18,3 +18,15 @@ func Redact(viewer *models.User, reservations ...*models.Reservation) {
 		}
 	}
 }
+
+// RedactScan hides admin-only item fields on both the scanned item and its reservation.
+func RedactScan(viewer *models.User, scan *Scan) {
+	if scan == nil {
+		return
+	}
+	Redact(viewer, scan.Reservation)
+	if scan.Item != nil {
+		visible := scan.Item.ForViewer(viewer)
+		scan.Item = &visible
+	}
+}

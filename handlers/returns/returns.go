@@ -21,12 +21,7 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	found, err := model.FromRoute[models.Reservation](r, "reservation")
-	if err != nil {
-		return web.Fail(err)
-	}
-
-	reservation, err := actions.LoadReservation(r, found.Code)
+	reservation, err := actions.LoadReservation(r, r.PathValue("reservation"))
 	if err != nil {
 		return web.Fail(err)
 	}
